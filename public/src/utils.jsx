@@ -68,6 +68,7 @@ const PLATFORM_BADGE = {
   cartpanda:    { short: 'CP',  cls: 'plat-cp',  upper: 'CARTPANDA' },
   jvzoo:        { short: 'JVZ', cls: 'plat-jvz', upper: 'JVZOO' },
   vupim:        { short: 'VP',  cls: 'plat-vp',  upper: 'VUPIM' },
+  paggins:      { short: 'PG',  cls: 'plat-pg',  upper: 'PAGGINS' },
 };
 function platBadge(slug) {
   return PLATFORM_BADGE[slug] || { short: (slug || '??').slice(0,3).toUpperCase(), cls: 'plat-cb', upper: (slug || '').toUpperCase() };

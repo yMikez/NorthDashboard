@@ -60,6 +60,10 @@ export const SETTING_KEYS = {
   // canais e o workspace (descoberto pelo token quando só há um).
   clickupApiToken: 'clickup.apiToken',
   clickupWorkspaceId: 'clickup.workspaceId',
+  // Paggins (plataforma): chave secreta da API de pedidos (sk_live_…) e o
+  // segredo do webhook (whsec_…, aparece uma vez no painel deles).
+  pagginsApiKey: 'paggins.apiKey',
+  pagginsWebhookSecret: 'paggins.webhookSecret',
 } as const;
 
 // Chaves INTERNAS (não editáveis pela UI): marcador incremental do mapping.
@@ -224,6 +228,19 @@ export async function getLogicallApiKey(): Promise<string | null> {
   const env = process.env.LOGICALL_API_KEY?.trim();
   if (env) return env;
   return getSetting(SETTING_KEYS.logicallApiKey);
+}
+
+export async function getPagginsApiKey(): Promise<string | null> {
+  const env = process.env.PAGGINS_API_KEY?.trim();
+  if (env) return env;
+  return getSetting(SETTING_KEYS.pagginsApiKey);
+}
+
+/** Segredo(s) do webhook da Paggins — vírgula separa o antigo do novo na troca. */
+export async function getPagginsWebhookSecret(): Promise<string | null> {
+  const env = process.env.PAGGINS_WEBHOOK_SECRET?.trim();
+  if (env) return env;
+  return getSetting(SETTING_KEYS.pagginsWebhookSecret);
 }
 
 /** Env var: fração 0..1. Fora disso → null. */

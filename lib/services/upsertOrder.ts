@@ -42,6 +42,8 @@ const PLATFORM_DISPLAY_NAMES: Record<string, string> = {
   jvzoo: 'JVZoo',
   // Sessão = checkoutSessionId (parentExternalId), igual à Cartpanda.
   vupim: 'Vupim',
+  // Sessão = pedido principal (parentOrderId) — connectors/paggins.
+  paggins: 'Paggins',
 };
 
 // Plataformas cuja sessão de funil é agrupada por funnelSessionId (não pelo

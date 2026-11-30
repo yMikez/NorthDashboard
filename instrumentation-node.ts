@@ -7,6 +7,10 @@
 export async function registerNode(): Promise<void> {
   const { startLogicallScheduler } = await import('./lib/services/logicallScheduler');
   startLogicallScheduler();
+  // Paggins: pedidos pela API (rede de segurança do webhook + estornos) a
+  // cada 30 min, releitura de 90 dias 1x por dia. No-op sem chave.
+  const { startPagginsScheduler } = await import('./lib/services/pagginsScheduler');
+  startPagginsScheduler();
   // Reconciliação do mapeamento de afiliados (NorthScale Afiliados): 45s
   // após o boot (carga inicial se nunca rodou) e depois diária.
   const { startAffiliateMappingScheduler } = await import('./lib/services/affiliateMappingSync');

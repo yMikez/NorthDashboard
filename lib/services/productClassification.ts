@@ -501,10 +501,25 @@ export function classifyVupim(sku: string, name?: string | null): BaseClassifica
   return { family, type: 'FRONTEND', funnelStep: null, variant: null, bottles: binfo.bottles, bonusBottles: binfo.bonusBottles };
 }
 
+// Paggins: o nome é "<papel> - <produto> (<N> Bottles)" ("FE - VigorRock
+// (6 Bottles)", "UP1 - …", "Bump - …"). O prefixo de papel atrapalha a
+// família (o caminho genérico devolvia null) e o papel vem do connector —
+// tira o prefixo e classifica o resto pelo caminho genérico.
+const PAGGINS_ROLE_PREFIX_RE = /^\s*(?:fe|front\s*end|frontend|(?:up|upsell|oto|upgrade)\s*\d*|(?:ds|dw|down\s*sell|downsell)\s*\d*|last\s*chance\s*\d*|bump|order\s*bump|ob)\s*[-–:|]\s*/i;
+
+export function classifyPaggins(sku: string, name?: string | null): BaseClassification {
+  const raw = (name || sku || '').trim();
+  // Parênteses em volta dos potes ("(6 Bottles)") também derrubavam o genérico.
+  const stripped = raw.replace(PAGGINS_ROLE_PREFIX_RE, '').replace(/[()[\]]/g, ' ').replace(/\s{2,}/g, ' ').trim() || raw;
+  const base = classifyProductBase(sku, stripped, null);
+  return { ...base, type: 'FRONTEND', funnelStep: null };
+}
+
 // Plataformas cujo PAPEL no funil (productType/funnelStep) vem do CONNECTOR,
 // nunca do nome do produto: Cartpanda (up_sell_id).
 // Vupim: o papel vem do `origin` do webhook (direct/upsell) — ver connectors/vupim.
-export const CONNECTOR_ROLE_PLATFORMS = new Set(['cartpanda', 'vupim']);
+// Paggins: o papel vem do orderType/itemType do pedido — ver connectors/paggins.
+export const CONNECTOR_ROLE_PLATFORMS = new Set(['cartpanda', 'vupim', 'paggins']);
 
 export function classifyProduct(
   sku: string,
@@ -532,6 +547,9 @@ function classifyProductBase(
   }
   if (platform === 'vupim') {
     return classifyVupim(sku, name);
+  }
+  if (platform === 'paggins') {
+    return classifyPaggins(sku, name);
   }
 
   // 1) ClickBank pattern on SKU (most informative — has family in the prefix).

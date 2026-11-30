@@ -10,7 +10,7 @@
 const { useState: useStateRc, useEffect: useEffectRc } = React;
 
 const RC_SECTION_KEY = 'ns.recurrences.section';
-const RC_PLATFORM_NAME = { jvzoo: 'JVZoo', clickbank: 'ClickBank', buygoods: 'BuyGoods', digistore24: 'Digistore24', vupim: 'Vupim', cartpanda: 'Cartpanda' };
+const RC_PLATFORM_NAME = { jvzoo: 'JVZoo', clickbank: 'ClickBank', buygoods: 'BuyGoods', digistore24: 'Digistore24', vupim: 'Vupim', cartpanda: 'Cartpanda', paggins: 'Paggins' };
 const RC_STATUS = [
   { id: 'todas', label: 'Todas' },
   { id: 'active', label: 'Ativas' },

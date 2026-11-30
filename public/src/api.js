@@ -757,6 +757,19 @@ async function adminLogicallSync(range) {
   if (!res.ok) throw new Error(body.message || body.error || `${res.status} logicallSync`);
   return body;
 }
+// Paggins: estado da integração e sync manual (admin). Sem datas = últimos 3 dias.
+async function adminPagginsStatus() {
+  const res = await fetch('/api/admin/paggins', { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`${res.status} pagginsStatus`);
+  return res.json();
+}
+async function adminPagginsSync(range) {
+  const qs = range ? `?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}` : '';
+  const res = await fetch(`/api/admin/paggins${qs}`, { method: 'POST', headers: { Accept: 'application/json' } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || body.error || `${res.status} pagginsSync`);
+  return body;
+}
 async function adminListIntegrationSettings() {
   const res = await fetch('/api/admin/integration-settings', { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`${res.status} integrationSettings`);
@@ -971,6 +984,8 @@ window.NSApi = _wrapMutations({
   fetchRecovery,
   fetchTauk,
   adminLogicallSync,
+  adminPagginsStatus,
+  adminPagginsSync,
   adminListIntegrationSettings,
   adminSaveIntegrationSetting,
   fetchCallCenter,

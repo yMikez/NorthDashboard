@@ -97,7 +97,7 @@ export function loadScopeCatalog(): Promise<ScopeCatalog> {
 
 // ── Plataforma ───────────────────────────────────────────────────────────
 
-export const KNOWN_PLATFORMS = ['clickbank', 'digistore24', 'buygoods', 'cartpanda', 'jvzoo', 'vupim'];
+export const KNOWN_PLATFORMS = ['clickbank', 'digistore24', 'buygoods', 'cartpanda', 'jvzoo', 'vupim', 'paggins'];
 
 // "cb" num campo de PLATAFORMA é ClickBank; fora dele pode ser chargeback
 // (resolve_entities devolve os dois).
@@ -108,6 +108,7 @@ const PLATFORM_SYNONYMS: Record<string, string> = {
   cp: 'cartpanda', cartpanda: 'cartpanda', panda: 'cartpanda',
   jvz: 'jvzoo', jvzoo: 'jvzoo', jv: 'jvzoo',
   vp: 'vupim', vupim: 'vupim',
+  pg: 'paggins', paggins: 'paggins', pagins: 'paggins',
 };
 
 export function matchPlatform(raw: string, platforms: Array<{ slug: string; label: string }>): string | null {

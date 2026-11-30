@@ -40,7 +40,7 @@ export const EXTRA_ROW_REFUND_PLATFORMS = new Set(['digistore24']);
 // (quando a amostra basta) em vez do campo manual. Independe do modelo de
 // contabilidade (linha extra × in-place) — getObservedRefundCbPct já trata
 // o denominador de cada uma.
-export const REAL_REFUND_RATE_PLATFORMS = new Set(['digistore24', 'jvzoo', 'vupim']);
+export const REAL_REFUND_RATE_PLATFORMS = new Set(['digistore24', 'jvzoo', 'vupim', 'paggins']);
 
 /**
  * Pedidos REAIS de um recorte, descontando as linhas sintéticas.

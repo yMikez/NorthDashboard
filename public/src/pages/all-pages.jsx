@@ -3740,7 +3740,7 @@ function IntegrationsPage({ filters }) {
   const cur = filters.currency || 'USD';
   const platforms = state.data?.platforms || [];
 
-  const PLATFORM_SHORT = { digistore24: 'D24', clickbank: 'CB', buygoods: 'BG', cartpanda: 'CP', jvzoo: 'JVZ', vupim: 'VP' };
+  const PLATFORM_SHORT = { digistore24: 'D24', clickbank: 'CB', buygoods: 'BG', cartpanda: 'CP', jvzoo: 'JVZ', vupim: 'VP', paggins: 'PG' };
   const comingSoon = [
     { slug: 'maxweb', displayName: 'MaxWeb', short: 'MW', desc: 'Connector pendente · credenciais não configuradas' },
     { slug: 'stickyio', displayName: 'Sticky.io', short: 'SK', desc: 'Connector em desenvolvimento' },
@@ -3763,6 +3763,9 @@ function IntegrationsPage({ filters }) {
       {/* Espelho do NorthScale Afiliados (identidade dos afiliados): status
           da integração, fila de não mapeados, ações de sync/backfill. */}
       <AffiliateMappingPanel/>
+
+      {/* Paggins: chave da API, segredo do webhook e sincronização (admin). */}
+      <PagginsIntegrationPanel onChanged={() => setRefreshKey((n) => n + 1)}/>
 
       <div className="grid-3">
         {state.status === 'loading' && (
@@ -6604,6 +6607,131 @@ function LogicallIntegrationPanel({ sync, onChanged }) {
           ambiente de mesmo nome sobrescreve (nela a comissão é fração, ex.: 0.35). A sincronização automática roda no próprio
           servidor: janela de 3 dias a cada 30 min + releitura de 45 dias uma vez por dia (fulfillment e chargeback marcados
           semanas depois). Fuso da Logicall assumido como Eastern (EUA) — se o dia da venda parecer deslocado vs o painel deles, é isso.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Paggins (Plataformas, só admin): chave da API (sincronização a cada 30 min),
+// segredo do webhook (vendas em tempo real com afiliado/taxas) e backfill.
+// Sem permissão de admin o GET falha e o painel não aparece.
+function PagginsIntegrationPanel({ onChanged }) {
+  const [status, setStatus] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [apiKey, setApiKey] = useState('');
+  const [secret, setSecret] = useState('');
+  const [range, setRange] = useState({ start: '', end: '' });
+  const [busy, setBusy] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [hidden, setHidden] = useState(false);
+
+  async function reload() {
+    try {
+      const [st, se] = await Promise.all([
+        window.NSApi.adminPagginsStatus(),
+        window.NSApi.adminListIntegrationSettings(),
+      ]);
+      setStatus(st); setSettings(se);
+    } catch (_) { setHidden(true); }
+  }
+  useEffect(() => { reload(); }, []);
+  if (hidden) return null;
+
+  const current = (key) => settings?.settings?.find((s) => s.key === key);
+  const envLocked = (key) => Boolean(settings?.envOverrides?.[key]);
+  const webhookUrl = `${window.location.origin}/api/ingest/paggins`;
+
+  async function save(key, value, clearFn) {
+    setBusy(key); setMsg(null);
+    try {
+      await window.NSApi.adminSaveIntegrationSetting(key, value);
+      await reload(); clearFn && clearFn('');
+      setMsg({ ok: true, text: value ? 'salvo' : 'apagado' });
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusy(null); }
+  }
+  async function runSync(withRange) {
+    setBusy('sync'); setMsg(null);
+    try {
+      const r = await window.NSApi.adminPagginsSync(withRange && range.start && range.end ? range : undefined);
+      setMsg({ ok: !r.errors, text: `sync ${String(r.from).slice(0, 10)}→${String(r.to).slice(0, 10)}: ${r.fetched} pedidos · ${r.created} novos · ${r.updated} atualizados · ${r.statusChanged} mudaram de status${r.skipped ? ` · ${r.skipped} ignorados` : ''}${r.errors ? ` · ${r.errors} com erro` : ''}` });
+      await reload();
+      onChanged && onChanged();
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusy(null); }
+  }
+
+  const inputStyle = {
+    padding: '7px 10px', fontSize: 12, color: 'var(--fg1)', background: 'var(--bg)',
+    border: '1px solid var(--border)', borderRadius: 6, fontFamily: 'var(--f-mono)', minWidth: 0,
+  };
+  const row = { display: 'grid', gridTemplateColumns: 'minmax(120px, 180px) minmax(0, 1fr) auto', gap: 8, alignItems: 'center' };
+  const apiLine = !status ? 'Carregando…'
+    : !status.configured ? 'API: chave não configurada — sincronização desligada.'
+      : status.running ? 'API: sincronizando agora…'
+        : status.lastRunAt
+          ? `API: última sync ${fmtTaukWhen(status.lastRunAt)} · ${status.lastOk ? 'ok' : `ERRO: ${status.lastError || '?'}`}${status.lastStats ? ` · ${status.lastStats.fetched ?? 0} pedidos lidos` : ''}`
+          : 'API: configurada · primeira rodada até 2 min após o boot (ou "Sincronizar agora").';
+  const hookLine = !status ? ''
+    : !status.webhookConfigured ? 'Webhook: segredo não configurado.'
+      : status.lastWebhookAt ? `Webhook: último evento ${fmtTaukWhen(status.lastWebhookAt)} · ${status.lastWebhookOk ? 'ok' : 'com erro'}`
+        : 'Webhook: segredo salvo · nenhum evento recebido ainda.';
+
+  const secretRow = (key, label, value, setValue, placeholder) => (
+    <div style={row}>
+      <span className="f-label">{label}</span>
+      <input type="password" style={inputStyle} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off"
+        placeholder={envLocked(key) ? 'definida por variável de ambiente' : (current(key)?.value || placeholder)}
+        disabled={envLocked(key)} aria-label={label}/>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button className="btn btn-ghost" disabled={busy != null || !value || envLocked(key)} onClick={() => save(key, value, setValue)}>Salvar</button>
+        {current(key) && !envLocked(key) && (
+          <button className="btn btn-ghost" disabled={busy != null} title="apagar" onClick={() => save(key, '', setValue)}>Limpar</button>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="panel" style={{ marginBottom: 12 }}>
+      <div className="panel-head">
+        <div className="panel-title">
+          <span className="panel-eyebrow">Integração Paggins · Admin</span>
+          <div className="panel-sub">{apiLine}{hookLine ? <><br/>{hookLine}</> : null}{status ? <><br/>{status.orders} linhas de pedido gravadas.</> : null}</div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-ghost" disabled={busy != null || !status?.configured} onClick={() => runSync(false)}>
+            <Icon name="refresh" size={12}/> {busy === 'sync' ? 'sincronizando…' : 'Sincronizar agora'}
+          </button>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gap: 10, padding: '4px 0' }}>
+        {secretRow('paggins.apiKey', 'Chave da API', apiKey, setApiKey, 'cole a chave sk_live_…')}
+        {secretRow('paggins.webhookSecret', 'Segredo do webhook', secret, setSecret, 'cole o whsec_… do painel da Paggins')}
+
+        <div style={row}>
+          <span className="f-label">URL do webhook</span>
+          <code style={{ ...inputStyle, overflowWrap: 'anywhere', userSelect: 'all' }}>{webhookUrl}</code>
+          <button className="btn btn-ghost" onClick={() => { try { navigator.clipboard.writeText(webhookUrl); setMsg({ ok: true, text: 'URL copiada' }); } catch (_) { /* sem clipboard */ } }}>Copiar</button>
+        </div>
+
+        <div style={row}>
+          <span className="f-label">Backfill (datas)</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <input type="date" style={inputStyle} value={range.start} aria-label="Início" onChange={(e) => setRange((r) => ({ ...r, start: e.target.value }))}/>
+            <input type="date" style={inputStyle} value={range.end} aria-label="Fim" onChange={(e) => setRange((r) => ({ ...r, end: e.target.value }))}/>
+          </div>
+          <button className="btn btn-ghost" disabled={busy != null || !status?.configured || !range.start || !range.end} onClick={() => runSync(true)}>Puxar intervalo</button>
+        </div>
+
+        {msg && <div role="status" style={{ fontFamily: 'var(--f-mono)', fontSize: 11, color: msg.ok ? 'var(--success)' : 'var(--danger)' }}>{msg.text}</div>}
+        <div style={{ fontFamily: 'var(--f-mono)', fontSize: 10, color: 'var(--fg5)', lineHeight: 1.6 }}>
+          Duas fontes. A API (chave) traz todo pedido e os estornos, mas sem afiliado, comissão, taxas nem e-mail — roda sozinha a
+          cada 30 min (3 dias) e relê 90 dias uma vez por dia. O webhook traz a venda na hora e completa afiliado, comissão, taxas,
+          e-mail e UTMs: no painel da Paggins, Configurações → Webhooks → URL acima, eventos order.*; copie o segredo whsec_… que
+          aparece na criação e cole aqui. Pedido em real é convertido pra dólar pela cotação do BCE do dia da venda.
         </div>
       </div>
     </div>

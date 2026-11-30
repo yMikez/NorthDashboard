@@ -1,4 +1,4 @@
-export type PlatformSlug = 'clickbank' | 'digistore24' | 'buygoods' | 'cartpanda' | 'jvzoo' | 'vupim';
+export type PlatformSlug = 'clickbank' | 'digistore24' | 'buygoods' | 'cartpanda' | 'jvzoo' | 'vupim' | 'paggins';
 
 export type NormalizedProductType = 'FRONTEND' | 'UPSELL' | 'DOWNSELL' | 'BUMP';
 

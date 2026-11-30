@@ -658,6 +658,12 @@ body { overflow-x: hidden; }
   color: #93C5FD;
   border-color: color-mix(in srgb, #3B82F6 35%, transparent);
 }
+/* Paggins: teal, pra não confundir com o azul da Vupim nem o verde da BG. */
+.plat-pg {
+  background: color-mix(in srgb, #14B8A6 18%, transparent);
+  color: #5EEAD4;
+  border-color: color-mix(in srgb, #14B8A6 35%, transparent);
+}
 /* JVZoo: tom rosa pra contrastar com CB cyan, D24 violet, BG verde, CP laranja. */
 .plat-jvz {
   background: linear-gradient(180deg, rgba(244,63,94,0.22) 0%, rgba(244,63,94,0.10) 50%, rgba(244,63,94,0.06) 100%);
@@ -2358,6 +2364,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--cta); width: 1
 [data-theme="light"] .plat-cp  { background: color-mix(in srgb, #F59E0B 16%, transparent); color: #794708; box-shadow: none; }
 [data-theme="light"] .plat-jvz { background: color-mix(in srgb, #F43F5E 16%, transparent); color: #9A1236; box-shadow: none; }
 [data-theme="light"] .plat-vp  { background: color-mix(in srgb, #3B82F6 16%, transparent); color: #1E4FA8; box-shadow: none; }
+[data-theme="light"] .plat-pg  { background: color-mix(in srgb, #14B8A6 16%, transparent); color: #0B5F57; box-shadow: none; }
 [data-theme="light"] .hbar .flag { background: var(--bg-elev); }
 [data-theme="light"] .top-crumb .sep { color: var(--fg5); }
 
