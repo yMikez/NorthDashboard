@@ -16,8 +16,8 @@ function Sidebar({ active, onNav, user, open, onClose }) {
         { id: 'funnel-sim', label: 'Simulador de Funil', icon: 'sliders' },
         // Decisões: o que a liderança decidiu no ClickUp × as métricas (correlação).
         { id: 'decisions', label: 'Decisões', icon: 'ns-insights' },
-        // (Paggins): provisória, pedidos da Paggins do painel de dados (BRL e USD sem câmbio).
-        { id: 'paggins', label: '(Paggins)', icon: 'receipt' },
+        // Paggins (provisória): pedidos da Paggins do painel de dados (BRL e USD sem câmbio).
+        { id: 'paggins', label: 'Paggins (provisória)', icon: 'receipt' },
       ]
     },
     {

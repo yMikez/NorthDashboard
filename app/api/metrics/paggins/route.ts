@@ -1,4 +1,4 @@
-// GET /api/metrics/paggins — aba provisória Análise › (Paggins): pedidos da
+// GET /api/metrics/paggins — aba Análise › Paggins (provisória): pedidos da
 // Paggins como o painel de dados do Douglas publica (lib/services/paggins.ts,
 // dados_oficiais.dq_paggins_vendas). Período = dia de Brasília do pedido.
 

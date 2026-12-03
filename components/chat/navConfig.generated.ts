@@ -42,7 +42,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         "id": "paggins",
-        "label": "(Paggins)",
+        "label": "Paggins (provisória)",
         "icon": "receipt"
       }
     ]

@@ -8,7 +8,7 @@ const ROUTES = {
   'refund-cohorts': { title: 'Reembolsos',  em: 'por coorte',  crumbs: ['Análise', 'Reembolsos'] },
   'funnel-sim':     { title: 'Simulador de Funil', em: 'por oferta', crumbs: ['Análise', 'Simulador de Funil'] },
   'decisions':      { title: 'Decisões',     em: 'e o que veio depois', crumbs: ['Análise', 'Decisões'] },
-  'paggins':        { title: 'Paggins',      em: '(provisória)', crumbs: ['Análise', '(Paggins)'] },
+  'paggins':        { title: 'Paggins',      em: '(provisória)', crumbs: ['Análise', 'Paggins (provisória)'] },
   'affiliate-ranking': { title: 'Ranking',  em: 'de afiliados', crumbs: ['Afiliados', 'Ranking'] },
   'affiliate-overview': { title: 'Visão Geral', em: 'dos afiliados', crumbs: ['Afiliados', 'Visão Geral'] },
   'affiliate-refund': { title: 'Devolução', em: 'prevista', crumbs: ['Afiliados', 'Devolução Prev.'] },

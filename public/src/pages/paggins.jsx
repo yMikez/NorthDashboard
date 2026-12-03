@@ -1,5 +1,5 @@
 /* global React */
-// Análise › (Paggins) — aba PROVISÓRIA. Os pedidos da Paggins como o painel de
+// Análise › Paggins (provisória) — aba PROVISÓRIA. Os pedidos da Paggins como o painel de
 // dados do Douglas mostra (página Paggins do dataquality), lidos de
 // dados_oficiais.dq_paggins_vendas pela /api/metrics/paggins
 // (lib/services/paggins.ts). Mesmas regras da página de lá (pgSoma):
@@ -186,7 +186,7 @@ function PagginsPage({ filters }) {
     <div className="page-in">
       <div className="page-head">
         <div className="lead">
-          <span className="eyebrow">Análise · (Paggins) · provisória</span>
+          <span className="eyebrow">Análise · Paggins (provisória)</span>
           <h2>Paggins <em>· pedidos das 11 lojas</em></h2>
           <span className="sub">
             Checkout de low ticket com afiliados (tipo JVZoo). Mesmos números da página Paggins do painel de dados: todos os pedidos pela API

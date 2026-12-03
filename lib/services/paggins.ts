@@ -1,4 +1,4 @@
-// Análise › (Paggins) — aba PROVISÓRIA com os pedidos da Paggins como o painel
+// Análise › Paggins (provisória) — aba PROVISÓRIA com os pedidos da Paggins como o painel
 // de dados do Douglas mostra (página Paggins do dataquality), LIDOS do que ele
 // publica: dados_oficiais.dq_paggins_vendas (cópia de
 // report_data_quality.paggins_vendas, mesma publicação). Nada é recalculado
