@@ -8,6 +8,7 @@ const ROUTES = {
   'refund-cohorts': { title: 'Reembolsos',  em: 'por coorte',  crumbs: ['Análise', 'Reembolsos'] },
   'funnel-sim':     { title: 'Simulador de Funil', em: 'por oferta', crumbs: ['Análise', 'Simulador de Funil'] },
   'decisions':      { title: 'Decisões',     em: 'e o que veio depois', crumbs: ['Análise', 'Decisões'] },
+  'paggins':        { title: 'Paggins',      em: '(provisória)', crumbs: ['Análise', '(Paggins)'] },
   'affiliate-ranking': { title: 'Ranking',  em: 'de afiliados', crumbs: ['Afiliados', 'Ranking'] },
   'affiliate-overview': { title: 'Visão Geral', em: 'dos afiliados', crumbs: ['Afiliados', 'Visão Geral'] },
   'affiliate-refund': { title: 'Devolução', em: 'prevista', crumbs: ['Afiliados', 'Devolução Prev.'] },
@@ -310,6 +311,7 @@ function App({ user }) {
           {hashState.route === 'refund-cohorts' && <RefundCohortsPage filters={filters}/>}
           {hashState.route === 'funnel-sim'     && <FunnelSimPage user={user}/>}
           {hashState.route === 'decisions'      && <DecisionsPage user={user}/>}
+          {hashState.route === 'paggins'        && <PagginsPage filters={filters}/>}
           {hashState.route === 'affiliate-ranking' && <AffiliateRankingPage user={user}/>}
           {hashState.route === 'affiliate-overview' && <AffiliateRankingPage user={user} pagina="lista"/>}
           {hashState.route === 'affiliate-refund' && <AffiliateRankingPage user={user} pagina="reemb"/>}

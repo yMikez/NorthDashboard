@@ -741,6 +741,15 @@ function fetchLeadDetail(email) {
 // Tauk Solutions (recuperação por telefone/SMS) — aba própria.
 // Aba Call Center (Tauk + Logicall). Endpoint segue /api/metrics/tauk (id da
 // tab preservado). `provider` = 'all' | 'tauk' | 'logicall'.
+// Análise › (Paggins): pedidos da Paggins do painel de dados (dia BRT do pedido).
+function fetchPaggins(filters) {
+  const qs = new URLSearchParams({
+    start_date: toISODate(filters.dateRange.start),
+    end_date: toISODate(filters.dateRange.end),
+  });
+  return coGet(`/api/metrics/paggins?${qs}`);
+}
+
 function fetchTauk(filters, provider = 'all') {
   const qs = new URLSearchParams({
     start_date: toISODate(filters.dateRange.start),
@@ -983,6 +992,7 @@ window.NSApi = _wrapMutations({
   fetchLeadDetail,
   fetchRecovery,
   fetchTauk,
+  fetchPaggins,
   adminLogicallSync,
   adminPagginsStatus,
   adminPagginsSync,

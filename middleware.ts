@@ -47,6 +47,7 @@ const SPA_ROUTES = new Set([
   '/refund-cohorts',
   '/decisions',
   '/funnel-sim',
+  '/paggins',
   '/affiliate-ranking',
   '/affiliate-overview',
   '/affiliate-refund',

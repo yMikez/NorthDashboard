@@ -16,6 +16,8 @@ function Sidebar({ active, onNav, user, open, onClose }) {
         { id: 'funnel-sim', label: 'Simulador de Funil', icon: 'sliders' },
         // Decisões: o que a liderança decidiu no ClickUp × as métricas (correlação).
         { id: 'decisions', label: 'Decisões', icon: 'ns-insights' },
+        // (Paggins): provisória, pedidos da Paggins do painel de dados (BRL e USD sem câmbio).
+        { id: 'paggins', label: '(Paggins)', icon: 'receipt' },
       ]
     },
     {
@@ -430,7 +432,7 @@ const ROUTES_WITHOUT_STAGE_COUNTRY = new Set(['vsl']);
 const ROUTES_WITHOUT_STAGE = new Set(['leads']);
 // Networks: a aba tem filtros próprios (rede, integrante, produto, tráfego);
 // do filtro global só o período vale.
-const ROUTES_PERIOD_ONLY = new Set(['networks', 'surveys', 'recurrences']);
+const ROUTES_PERIOD_ONLY = new Set(['networks', 'surveys', 'recurrences', 'paggins']);
 // Ranking de afiliados: a tela tem a barra de filtros própria (safra, mínimo
 // de FEs, plataforma, agrupar) — a barra global some nela.
 const ROUTES_OWN_FILTERS = new Set(['affiliate-ranking', 'affiliate-overview', 'affiliate-refund', 'funnel-sim', 'decisions']);
