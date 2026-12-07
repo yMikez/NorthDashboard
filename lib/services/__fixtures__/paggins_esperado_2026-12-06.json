@@ -1,0 +1,606 @@
+{
+ "padrao": {
+  "pedidos": 409,
+  "frentes": 277,
+  "FP": 170,
+  "vendas": 50930.4,
+  "itens": 223,
+  "aov": 299.59,
+  "pend": 21,
+  "pend_val": 5501.6,
+  "rec": 86,
+  "rec_val": 22027.5,
+  "pctrec": 33.59,
+  "reemb": 0.0,
+  "solicitado": 2,
+  "solicitado_val": 588.0,
+  "taxas": 5265.46,
+  "cpa": 39405.0,
+  "cpa_fe": 231.79,
+  "liquido": 6259.94,
+  "pct_liq": 12.29,
+  "l0": 258.52,
+  "desconto": 74.6,
+  "devol_total": 0.0
+ },
+ "neurorecall": {
+  "pedidos": 276,
+  "frentes": 175,
+  "FP": 105,
+  "vendas": 36194.0,
+  "itens": 142,
+  "aov": 344.7,
+  "pend": 17,
+  "pend_val": 4775.0,
+  "rec": 53,
+  "rec_val": 14660.6,
+  "pctrec": 33.54,
+  "reemb": 0.0,
+  "solicitado": 2,
+  "solicitado_val": 588.0,
+  "taxas": 3725.57,
+  "cpa": 25125.0,
+  "cpa_fe": 239.29,
+  "liquido": 7343.43,
+  "pct_liq": 20.29,
+  "l0": 266.74,
+  "desconto": 0.0,
+  "devol_total": 0.0
+ },
+ "upsell": {
+  "pedidos": 86,
+  "frentes": 0,
+  "FP": 170,
+  "vendas": 7567.0,
+  "itens": 41,
+  "aov": 44.51,
+  "pend": 0,
+  "pend_val": 0.0,
+  "rec": 86,
+  "rec_val": 22027.5,
+  "pctrec": 33.59,
+  "reemb": 0.0,
+  "solicitado": 0,
+  "solicitado_val": 0.0,
+  "taxas": 790.17,
+  "cpa": 0.0,
+  "cpa_fe": 0.0,
+  "liquido": 6776.83,
+  "pct_liq": 89.56,
+  "l0": 258.52,
+  "desconto": 0.0,
+  "devol_total": 0.0,
+  "contrib_por_frente": 44.51
+ },
+ "cad": {
+  "pedidos": 11,
+  "frentes": 5,
+  "FP": 5,
+  "vendas": 2489.11,
+  "itens": 7,
+  "aov": 497.82,
+  "pend": 0,
+  "pend_val": 0.0,
+  "rec": 0,
+  "rec_val": 0.0,
+  "pctrec": 0.0,
+  "reemb": 0.0,
+  "solicitado": 0,
+  "solicitado_val": 0.0,
+  "taxas": 233.97,
+  "cpa": 1708.85,
+  "cpa_fe": 341.77,
+  "liquido": 546.29,
+  "pct_liq": 21.95,
+  "l0": 377.23,
+  "desconto": 0.0,
+  "devol_total": 0.0
+ },
+ "hoje": {
+  "pedidos": 171,
+  "frentes": 119,
+  "FP": 75,
+  "vendas": 18513.4,
+  "itens": 93,
+  "aov": 246.85,
+  "pend": 6,
+  "pend_val": 1405.0,
+  "rec": 38,
+  "rec_val": 9165.0,
+  "pctrec": 33.63,
+  "reemb": 0.0,
+  "solicitado": 0,
+  "solicitado_val": 0.0,
+  "taxas": 1925.86,
+  "cpa": 17295.0,
+  "cpa_fe": 230.6,
+  "liquido": -707.46,
+  "pct_liq": -3.82,
+  "l0": 257.37,
+  "desconto": 74.6,
+  "devol_total": 0.0
+ },
+ "hoje_base": {
+  "pedidos": 208,
+  "frentes": 136,
+  "FP": 82,
+  "vendas": 28174.0,
+  "itens": 112,
+  "aov": 343.59,
+  "pend": 13,
+  "pend_val": 3538.0,
+  "rec": 41,
+  "rec_val": 11045.6,
+  "pctrec": 33.33,
+  "reemb": 0.0,
+  "solicitado": 2,
+  "solicitado_val": 588.0,
+  "taxas": 2901.5,
+  "cpa": 19560.0,
+  "cpa_fe": 238.54,
+  "liquido": 5712.5,
+  "pct_liq": 20.28,
+  "l0": 265.92,
+  "desconto": 0.0,
+  "devol_total": 0.0,
+  "corte": "2026-12-05T23:59:10"
+ },
+ "so_frontend": {
+  "pedidos": 277,
+  "frentes": 277,
+  "FP": 170,
+  "vendas": 42331.4,
+  "itens": 170,
+  "aov": 249.01,
+  "pend": 21,
+  "pend_val": 5501.6,
+  "rec": 86,
+  "rec_val": 22027.5,
+  "pctrec": 33.59,
+  "reemb": 0.0,
+  "solicitado": 2,
+  "solicitado_val": 588.0,
+  "taxas": 4361.1,
+  "cpa": 39405.0,
+  "cpa_fe": 231.79,
+  "liquido": -1434.7,
+  "pct_liq": -3.39,
+  "l0": 258.52,
+  "desconto": 74.6,
+  "devol_total": 0.0
+ },
+ "aff": {
+  "BKDNOR8716": {
+   "FP": 9,
+   "vendas": 2169.4,
+   "cpa": 1500.0,
+   "liquido": 443.61,
+   "pctrec": 52.63,
+   "aov": 241.04
+  },
+  "DEYVID0832": {
+   "FP": 2,
+   "vendas": 645.0,
+   "cpa": 420.0,
+   "liquido": 158.14,
+   "pctrec": 66.67,
+   "aov": 322.5
+  },
+  "NRTVNT": {
+   "FP": 99,
+   "vendas": 34031.0,
+   "cpa": 23760.0,
+   "liquido": 6769.59,
+   "pctrec": 32.19,
+   "aov": 343.75
+  },
+  "GUILHEA71E": {
+   "FP": 4,
+   "vendas": 1181.0,
+   "cpa": 875.0,
+   "liquido": 183.07,
+   "pctrec": 33.33,
+   "aov": 295.25
+  },
+  "ANDREDDF69": {
+   "FP": 7,
+   "vendas": 1971.0,
+   "cpa": 1540.0,
+   "liquido": 228.85,
+   "pctrec": 30.0,
+   "aov": 281.57
+  },
+  "GUSTAV76F9": {
+   "FP": 2,
+   "vendas": 982.0,
+   "cpa": 490.0,
+   "liquido": 390.77,
+   "pctrec": 0.0,
+   "aov": 491.0
+  },
+  "JOAORE4E7C": {
+   "FP": 43,
+   "vendas": 8998.0,
+   "cpa": 9890.0,
+   "liquido": -1838.74,
+   "pctrec": 25.86,
+   "aov": 209.26
+  },
+  "(sem afiliado)": {
+   "FP": 0,
+   "vendas": 0.0,
+   "cpa": 0.0,
+   "liquido": 0.0,
+   "pctrec": 100.0,
+   "aov": null
+  },
+  "KAIROSA8C3": {
+   "FP": 3,
+   "vendas": 795.0,
+   "cpa": 705.0,
+   "liquido": 8.29,
+   "pctrec": 40.0,
+   "aov": 265.0
+  },
+  "ANDERS4DA3": {
+   "FP": 1,
+   "vendas": 158.0,
+   "cpa": 225.0,
+   "liquido": -83.64,
+   "pctrec": 0.0,
+   "aov": 158.0
+  },
+  "ABRAHA2797": {
+   "FP": 0,
+   "vendas": 0.0,
+   "cpa": 0.0,
+   "liquido": 0.0,
+   "pctrec": 100.0,
+   "aov": null
+  }
+ },
+ "dia": {
+  "2026-12-03": {
+   "FP": 4,
+   "vendas": 1123.0,
+   "aov": 280.75,
+   "rec": 4,
+   "liquido": 356.81,
+   "l0": 181.25
+  },
+  "2026-12-04": {
+   "FP": 9,
+   "vendas": 3120.0,
+   "aov": 346.67,
+   "rec": 3,
+   "liquido": 898.09,
+   "l0": 235.4
+  },
+  "2026-12-05": {
+   "FP": 82,
+   "vendas": 28174.0,
+   "aov": 343.59,
+   "rec": 41,
+   "liquido": 5712.5,
+   "l0": 265.92
+  },
+  "2026-12-06": {
+   "FP": 75,
+   "vendas": 18513.4,
+   "aov": 246.85,
+   "rec": 38,
+   "liquido": -707.46,
+   "l0": 257.37
+  }
+ },
+ "funil": {
+  "MAIN": {
+   "oferecidos": 277,
+   "aceitos": 170,
+   "take": 61.37,
+   "vendas": 42331.4
+  },
+  "UPSELL": {
+   "oferecidos": 86,
+   "aceitos": 41,
+   "take": 47.67,
+   "vendas": 7567.0
+  },
+  "DOWNSELL": {
+   "oferecidos": 46,
+   "aceitos": 12,
+   "take": 26.09,
+   "vendas": 1032.0
+  }
+ },
+ "funil_etapas": {
+  "FP": 170,
+  "etapas": {
+   "Frontend": {
+    "ofertas": null,
+    "aceitos": 170,
+    "take_oferta": null,
+    "take_fp": 100.0,
+    "receita": 42331.4,
+    "receita_fp": 249.01
+   },
+   "LASTCHANCE1": {
+    "ofertas": 32,
+    "aceitos": 9,
+    "take_oferta": 28.12,
+    "take_fp": 5.29,
+    "receita": 816.0,
+    "receita_fp": 4.8
+   },
+   "OTO1": {
+    "ofertas": 54,
+    "aceitos": 28,
+    "take_oferta": 51.85,
+    "take_fp": 16.47,
+    "receita": 5438.0,
+    "receita_fp": 31.99
+   },
+   "OTO2": {
+    "ofertas": 19,
+    "aceitos": 7,
+    "take_oferta": 36.84,
+    "take_fp": 4.12,
+    "receita": 1218.0,
+    "receita_fp": 7.16
+   },
+   "LASTCHANCE2": {
+    "ofertas": 14,
+    "aceitos": 3,
+    "take_oferta": 21.43,
+    "take_fp": 1.76,
+    "receita": 216.0,
+    "receita_fp": 1.27
+   },
+   "OTO3": {
+    "ofertas": 12,
+    "aceitos": 5,
+    "take_oferta": 41.67,
+    "take_fp": 2.94,
+    "receita": 794.0,
+    "receita_fp": 4.67
+   },
+   "Outras ofertas": {
+    "ofertas": 1,
+    "aceitos": 1,
+    "take_oferta": 100.0,
+    "take_fp": 0.59,
+    "receita": 117.0,
+    "receita_fp": 0.69
+   }
+  },
+  "por_fp": 50.58,
+  "pct_aov": 16.88
+ },
+ "economia": {
+  "padrao": {
+   "FP": 170,
+   "aov": 299.59,
+   "dir": {
+    "cpa": 231.8,
+    "taxas": 30.97,
+    "reembolso": 0.0,
+    "liquido": 36.82
+   },
+   "dir_soma": 299.59,
+   "esq": {
+    "Frontend": 249.01,
+    "OTO1": 31.99,
+    "LASTCHANCE1": 4.8,
+    "OTO2": 7.16,
+    "LASTCHANCE2": 1.27,
+    "OTO3": 4.67,
+    "Outras ofertas": 0.69
+   },
+   "esq_soma": 299.59,
+   "frontend": 249.01,
+   "ofertas": 50.58
+  },
+  "neurorecall": {
+   "FP": 105,
+   "aov": 344.7,
+   "dir": {
+    "cpa": 239.28,
+    "taxas": 35.48,
+    "reembolso": 0.0,
+    "liquido": 69.94
+   },
+   "dir_soma": 344.7,
+   "esq": {
+    "Frontend": 279.24,
+    "OTO1": 43.05,
+    "LASTCHANCE1": 3.8,
+    "OTO2": 9.94,
+    "OTO3": 7.56,
+    "Outras ofertas": 1.11
+   },
+   "esq_soma": 344.7,
+   "frontend": 279.24,
+   "ofertas": 65.46
+  },
+  "vigorrock": {
+   "FP": 46,
+   "aov": 207.89,
+   "dir": {
+    "cpa": 228.05,
+    "taxas": 21.86,
+    "reembolso": 0.0,
+    "liquido": -42.02
+   },
+   "dir_soma": 207.89,
+   "esq": {
+    "Frontend": 177.36,
+    "OTO1": 17.35,
+    "LASTCHANCE1": 4.7,
+    "OTO2": 3.78,
+    "LASTCHANCE2": 4.7
+   },
+   "esq_soma": 207.89,
+   "frontend": 177.36,
+   "ofertas": 30.53
+  },
+  "cad": {
+   "FP": 5,
+   "aov": 497.82,
+   "dir": {
+    "cpa": 341.77,
+    "taxas": 46.79,
+    "reembolso": 0.0,
+    "liquido": 109.26
+   },
+   "dir_soma": 497.82,
+   "esq": {
+    "Frontend": 417.93,
+    "OTO1": 62.03,
+    "LASTCHANCE1": 17.86
+   },
+   "esq_soma": 497.82,
+   "frontend": 417.93,
+   "ofertas": 79.89
+  }
+ },
+ "aff_prod_NRTVNT": {
+  "FE - NeuroRecall (6 Bottles)": {
+   "FP": 86,
+   "vendas": 25284.0,
+   "cpa": 20640.0,
+   "liquido": 2054.54,
+   "cpa_fe": 240.0
+  },
+  "OTO1B - NeuroRecall (6 Bottles)": {
+   "FP": 0,
+   "vendas": 4180.0,
+   "cpa": 0.0,
+   "liquido": 3747.18,
+   "cpa_fe": null
+  },
+  "OTO2 - DigestFlow (6 Bottles)": {
+   "FP": 0,
+   "vendas": 870.0,
+   "cpa": 0.0,
+   "liquido": 778.85,
+   "cpa_fe": null
+  },
+  "LASTCHANCE2 - DigestFlow (3 Bottles)": {
+   "FP": 0,
+   "vendas": 0.0,
+   "cpa": 0.0,
+   "liquido": 0.0,
+   "cpa_fe": null
+  },
+  "OTO3 - NightCalm (6 Bottles)": {
+   "FP": 0,
+   "vendas": 696.0,
+   "cpa": 0.0,
+   "liquido": 623.08,
+   "cpa_fe": null
+  },
+  "FE - NeuroRecall (2 Bottles)": {
+   "FP": 4,
+   "vendas": 632.0,
+   "cpa": 960.0,
+   "liquido": -394.56,
+   "cpa_fe": 240.0
+  },
+  "LASTCHANCE1B - NeuroRecall (6 Bottles)": {
+   "FP": 0,
+   "vendas": 114.0,
+   "cpa": 0.0,
+   "liquido": 101.71,
+   "cpa_fe": null
+  },
+  "FE - NeuroRecall (3 Bottles)": {
+   "FP": 9,
+   "vendas": 1863.0,
+   "cpa": 2160.0,
+   "liquido": -490.41,
+   "cpa_fe": 240.0
+  },
+  "LASTCHANCE1A - NeuroRecall (3 Bottles)": {
+   "FP": 0,
+   "vendas": 57.0,
+   "cpa": 0.0,
+   "liquido": 50.36,
+   "cpa_fe": null
+  },
+  "OTO1A - NeuroRecall (3 Bottles)": {
+   "FP": 0,
+   "vendas": 120.0,
+   "cpa": 0.0,
+   "liquido": 107.12,
+   "cpa_fe": null
+  },
+  "OTO3 - NightCalm (2 Bottles)": {
+   "FP": 0,
+   "vendas": 98.0,
+   "cpa": 0.0,
+   "liquido": 87.3,
+   "cpa_fe": null
+  },
+  "OTO - NightCalm (3 Bottles)": {
+   "FP": 0,
+   "vendas": 117.0,
+   "cpa": 0.0,
+   "liquido": 104.42,
+   "cpa_fe": null
+  }
+ },
+ "serie_dia": {
+  "2026-12-03": {
+   "aprovadas": 1123.0,
+   "itens": 5,
+   "recusadas": 934.9,
+   "recusadas_n": 4,
+   "pendentes": 264.6,
+   "pendentes_n": 1,
+   "FP": 4,
+   "aprov": 50.0,
+   "aov": 280.75,
+   "take": 25.0,
+   "fp_oferta": 1
+  },
+  "2026-12-04": {
+   "aprovadas": 3120.0,
+   "itens": 13,
+   "recusadas": 882.0,
+   "recusadas_n": 3,
+   "pendentes": 294.0,
+   "pendentes_n": 1,
+   "FP": 9,
+   "aprov": 75.0,
+   "aov": 346.67,
+   "take": 33.33,
+   "fp_oferta": 3
+  },
+  "2026-12-05": {
+   "aprovadas": 28174.0,
+   "itens": 112,
+   "recusadas": 11045.6,
+   "recusadas_n": 41,
+   "pendentes": 3538.0,
+   "pendentes_n": 13,
+   "FP": 82,
+   "aprov": 66.67,
+   "aov": 343.59,
+   "take": 28.05,
+   "fp_oferta": 23
+  },
+  "2026-12-06": {
+   "aprovadas": 18513.4,
+   "itens": 93,
+   "recusadas": 9165.0,
+   "recusadas_n": 38,
+   "pendentes": 1405.0,
+   "pendentes_n": 6,
+   "FP": 75,
+   "aprov": 66.37,
+   "aov": 246.85,
+   "take": 21.33,
+   "fp_oferta": 16
+  }
+ }
+}

@@ -53,7 +53,7 @@ export const AVAILABLE_TABS: TabSpec[] = [
   { id: 'funnel-sim',     label: 'Simulador de Funil',  group: 'Análise' },
   // Paggins (provisória): aba com os pedidos da Paggins como o painel de dados
   // publica (dados_oficiais.dq_paggins_vendas): 11 lojas, BRL e USD sem câmbio.
-  { id: 'paggins',        label: 'Paggins (provisória)', group: 'Análise' },
+  { id: 'paggins',        label: 'Paggins', group: 'Análise' },
   // Visão Geral, Ranking e Reembolso Prev.: modelo do time de dados — base de
   // afiliados com resultado e alertas; nota de 0 a 100 + Premissas + pedidos do
   // afiliado (Premissas: só admin muda); reembolso previsto por safra, produto e funil.

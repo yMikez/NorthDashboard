@@ -16,8 +16,8 @@ function Sidebar({ active, onNav, user, open, onClose }) {
         { id: 'funnel-sim', label: 'Simulador de Funil', icon: 'sliders' },
         // Decisões: o que a liderança decidiu no ClickUp × as métricas (correlação).
         { id: 'decisions', label: 'Decisões', icon: 'ns-insights' },
-        // Paggins (provisória): pedidos da Paggins do painel de dados (BRL e USD sem câmbio).
-        { id: 'paggins', label: 'Paggins (provisória)', icon: 'receipt' },
+        // Paggins: vendas da Paggins como o time de dados publica (tela própria, sem câmbio).
+        { id: 'paggins', label: 'Paggins', icon: 'receipt' },
       ]
     },
     {
@@ -432,10 +432,11 @@ const ROUTES_WITHOUT_STAGE_COUNTRY = new Set(['vsl']);
 const ROUTES_WITHOUT_STAGE = new Set(['leads']);
 // Networks: a aba tem filtros próprios (rede, integrante, produto, tráfego);
 // do filtro global só o período vale.
-const ROUTES_PERIOD_ONLY = new Set(['networks', 'surveys', 'recurrences', 'paggins']);
+const ROUTES_PERIOD_ONLY = new Set(['networks', 'surveys', 'recurrences']);
 // Ranking de afiliados: a tela tem a barra de filtros própria (safra, mínimo
 // de FEs, plataforma, agrupar) — a barra global some nela.
-const ROUTES_OWN_FILTERS = new Set(['affiliate-ranking', 'affiliate-overview', 'affiliate-refund', 'funnel-sim', 'decisions']);
+// Paggins: período, moeda, loja, afiliado, etapa e testes na própria tela (motor paggins-engine.js).
+const ROUTES_OWN_FILTERS = new Set(['affiliate-ranking', 'affiliate-overview', 'affiliate-refund', 'funnel-sim', 'decisions', 'paggins']);
 // Filtro "Afiliado" (conta de plataforma ou pessoa unificada): vale em todas
 // as abas de venda. Onde não se aplica, o seletor fica apagado com o motivo
 // — a escolha continua na URL e volta a valer ao trocar de aba.

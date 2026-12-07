@@ -741,13 +741,10 @@ function fetchLeadDetail(email) {
 // Tauk Solutions (recuperação por telefone/SMS) — aba própria.
 // Aba Call Center (Tauk + Logicall). Endpoint segue /api/metrics/tauk (id da
 // tab preservado). `provider` = 'all' | 'tauk' | 'logicall'.
-// Análise › Paggins (provisória): pedidos da Paggins do painel de dados (dia BRT do pedido).
-function fetchPaggins(filters) {
-  const qs = new URLSearchParams({
-    start_date: toISODate(filters.dateRange.start),
-    end_date: toISODate(filters.dateRange.end),
-  });
-  return coGet(`/api/metrics/paggins?${qs}`);
+// Análise › Paggins: a base inteira da última publicação do time de dados (a tela tem período
+// próprio e compara com o período anterior no navegador). A rota ainda aceita start_date/end_date.
+function fetchPaggins() {
+  return coGet('/api/metrics/paggins');
 }
 
 function fetchTauk(filters, provider = 'all') {

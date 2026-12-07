@@ -25,6 +25,7 @@ const options = {
     'public/src/shell.jsx',
     'public/src/pages/briefing.jsx',
     'public/src/pages/decisions.jsx',
+    'public/src/pages/paggins-engine.js',
     'public/src/pages/paggins.jsx',
     'public/src/pages/overview.jsx',
     'public/src/pages/all-pages.jsx',
@@ -75,6 +76,19 @@ const vendorOptions = {
     'react-dom': './public/src/shims/react-dom-shim.js',
     'react/jsx-runtime': './public/src/shims/jsx-runtime-shim.js',
   },
+  logLevel: 'info',
+};
+
+// Cálculo da aba Paggins: o MESMO arquivo testado no vitest (lib/services/pagginsCalculo.ts)
+// empacotado para o navegador → global window.NSPagginsCalc (usado por paggins-engine.js).
+const pagginsCalcOptions = {
+  entryPoints: ['lib/services/pagginsCalculo.ts'],
+  outfile: 'public/dist/pages/paggins-calculo.js',
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  globalName: 'NSPagginsCalc',
+  target: 'es2019',
   logLevel: 'info',
 };
 
@@ -213,9 +227,11 @@ checkGlobals();
 if (process.argv.includes('--watch')) {
   const ctx = await context(options);
   await ctx.watch();
+  const ctxCalc = await context(pagginsCalcOptions);
+  await ctxCalc.watch();
   // Vendor não precisa de watch (só muda quando o package muda) — builda 1x.
   await build(vendorOptions);
   console.log('[build-spa] watching public/src/**/*.jsx ...');
 } else {
-  await Promise.all([build(options), build(vendorOptions)]);
+  await Promise.all([build(options), build(vendorOptions), build(pagginsCalcOptions)]);
 }
