@@ -282,8 +282,26 @@ export function serie(rows: readonly Linha[], periodos: readonly string[], chave
   return periodos.map((k) => fin(map.get(k)!));
 }
 
+/* Acumulado (seletor Real | Acumulado dos gráficos): cada ponto soma os anteriores desde a última virada
+   (zera(chave anterior, chave) = true começa do zero). As taxas (AOV, % aprovação, take rate, L0) são refeitas sobre
+   as somas, nunca média de taxas. */
+const CAMPOS = ['n', 'fr', 'itens', 'V', 'RE', 'REn', 'CPA', 'TX', 'SOB', 'PEND', 'PENDv', 'EP', 'EPv', 'FP', 'REC', 'RECv', 'PENDf', 'PENDfv', 'FPof', 'Va', 'CPAa', 'TXa', 'REa', 'DESC'] as const;
+export function juntar(alvo: Agg, a: Agg): Agg {
+  for (const k of CAMPOS) alvo[k] += a[k];
+  for (const [k, n] of Object.entries(a.OF)) alvo.OF[k] = (alvo.OF[k] || 0) + n;
+  return alvo;
+}
+export function acumular(aggs: readonly Agg[], chaves: readonly string[], zera: (anterior: string, atual: string) => boolean): Agg[] {
+  let acc: Agg | null = null;
+  return aggs.map((a, i) => {
+    if (!acc || zera(chaves[i - 1], chaves[i])) acc = nova();
+    juntar(acc, a);
+    return fin({ ...acc, OF: { ...acc.OF } });
+  });
+}
+
 /** O objeto que o motor da tela usa (window.NSPagginsCalc.calc). */
-export const calc = { nova, soma, fin, agrega, repartir, etapaFunil, grupoOferta, ofertasPorSessao, funil, destino, serie };
+export const calc = { nova, soma, fin, agrega, repartir, etapaFunil, grupoOferta, ofertasPorSessao, funil, destino, serie, juntar, acumular };
 
 /* ------------------------------------------------------------------ atalhos (testes e leitura) */
 /** Etapa no filtro? (filtro vazio = todas) */

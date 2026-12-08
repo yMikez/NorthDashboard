@@ -214,6 +214,27 @@ describe('Paggins: os 2 gráficos de evolução (v4, vs esperado_v4b.py)', () =>
     expect(h.reduce((s, a) => s + a.FP, 0)).toBe(V4[HOJE].FP);
     expect(h.reduce((s, a) => s + a.FPof, 0)).toBe(V4[HOJE].comOferta);
   });
+  it('acumulado por dia (zera no mês): o último dia = o período inteiro, com as taxas refeitas sobre as somas', () => {
+    const ac = calc.acumular(bs.map((b) => b.a), dias, (a, b) => a.slice(0, 7) !== b.slice(0, 7));
+    const tot = aggr(filtra(R, TUDO));
+    const u = ac[ac.length - 1];
+    expect({ V: u.V, FP: u.FP, REC: u.REC, FPof: u.FPof, OF: u.OF, aov: u.aov, pAprov: u.pAprov, takeFP: u.takeFP, aovEq: u.aovEq })
+      .toEqual({ V: tot.V, FP: tot.FP, REC: tot.REC, FPof: tot.FPof, OF: tot.OF, aov: tot.aov, pAprov: tot.pAprov, takeFP: tot.takeFP, aovEq: tot.aovEq });
+    expect(ac[0].V).toBe(bs[0].a.V);   // o primeiro ponto = o próprio dia
+    for (let i = 1; i < ac.length; i++) expect(ac[i].V).toBe(ac[i - 1].V + bs[i].a.V);
+    expect(bs[0].a.V).toBe(Math.round(V4[dias[0]].V * 100));   // a série real não foi alterada
+  });
+  it('acumulado por hora (zera à 0h): a última hora de cada dia = o dia; a 0h começa do zero', () => {
+    const horas: string[] = [];
+    for (const d of dias) for (let h = 0; h < 24; h++) horas.push(d + 'T' + String(h).padStart(2, '0'));
+    const real = calc.serie(filtra(R, TUDO), horas, (r) => r.dia + 'T' + String(r.hora).padStart(2, '0'), todas);
+    const ac = calc.acumular(real, horas, (a, b) => a.slice(0, 10) !== b.slice(0, 10));
+    dias.forEach((d, j) => {
+      const fimDia = ac[j * 24 + 23], dia = bs[j].a;
+      expect({ d, V: fimDia.V, FP: fimDia.FP, REC: fimDia.REC, pAprov: fimDia.pAprov, aov: fimDia.aov }).toEqual({ d, V: dia.V, FP: dia.FP, REC: dia.REC, pAprov: dia.pAprov, aov: dia.aov });
+      expect(ac[j * 24].V).toBe(real[j * 24].V);
+    });
+  });
 });
 
 describe('Paggins: regras de leitura', () => {

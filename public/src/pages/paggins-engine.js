@@ -145,6 +145,7 @@ const HTML = `<div class="pgx">
         </div>
         <div class="card__actions">
           <div class="seg" role="radiogroup" aria-label="Agrupar o tempo por" id="segGran"></div>
+          <div class="seg" role="radiogroup" aria-label="Valor de cada período ou acumulado" id="segAcum"></div>
           <button class="btn btn--ghost btn--sm" type="button" aria-pressed="false" id="gTblBtn"><svg class="icon"><use href="#i-table"/></svg>Tabela</button>
           <button class="btn btn--sm btn--icon" type="button" id="gCopy" aria-label="Exportar a tabela" data-tip="Exportar (CSV para o Excel)" hidden><svg class="icon"><use href="#i-download"/></svg></button>
           <button class="btn btn--sm btn--icon" type="button" id="gFull" aria-pressed="false" aria-label="Tela cheia"><svg class="icon"><use href="#i-expand"/></svg></button>
@@ -386,7 +387,7 @@ const MIN_DIA = R.reduce((m, r) => r.dia < m ? r.dia : m, HOJE);
 /* ===================== formatos ===================== */
 const S = {
   per: null, moeda: 'USD', lojas: [], affs: [], etapas: [], prods: [], testes: false,
-  gran: null, granManual: false, volta: null,
+  gran: null, granManual: false, volta: null, acum: false,
   pv: { nivel: null, manual: false, cols: 'resumo', custom: null, sort: null, abertos: [], preset: 'afiliado' },
   tb: { st: 'todos', q: '', sort: { key: 'quando', dir: 'desc' }, cols: null },
 };
@@ -519,7 +520,7 @@ function salvar() {
   try {
     localStorage.setItem(LS, JSON.stringify({
       per: S.per.nome === 'Personalizado' ? S.per : { nome: S.per.nome }, moeda: S.moeda, lojas: S.lojas, affs: S.affs, etapas: S.etapas, prods: S.prods,
-      testes: S.testes, gran: S.gran, granManual: S.granManual, volta: S.volta, pv: { nivel: S.pv.manual ? S.pv.nivel : null, manual: S.pv.manual, cols: S.pv.cols, custom: S.pv.custom, preset: S.pv.preset }, tb: { cols: S.tb.cols },
+      testes: S.testes, gran: S.gran, granManual: S.granManual, acum: S.acum, volta: S.volta, pv: { nivel: S.pv.manual ? S.pv.nivel : null, manual: S.pv.manual, cols: S.pv.cols, custom: S.pv.custom, preset: S.pv.preset }, tb: { cols: S.tb.cols },
     }));
   } catch { /* artifact pode bloquear o armazenamento */ }
 }
@@ -547,6 +548,7 @@ function restaurar() {
   S.etapas = arr(o.etapas, x => x in ETAPA);
   S.prods = arr(o.prods, x => D.produtos.includes(x));
   S.testes = !!o.testes;
+  S.acum = o.acum === true;
   if (o.granManual && ['hora', 'dia', 'semana', 'mes'].includes(o.gran) && granOk(o.gran, S.per.ini, S.per.fim) === true) { S.gran = o.gran; S.granManual = true; }
   // "voltar" depois de aproximar uma barra (QA-23)
   const v = o.volta;
@@ -763,7 +765,7 @@ function renderFiltros(linhasPer) {
   S.prods.forEach(p => chips.push(chip('Produto', p, () => toggleArr(S.prods, p))));
   if (S.testes) chips.push(chip('Testes', 'incluídos', () => { S.testes = false; }));
   if (chips.length || !ehPadrao()) {
-    const limpar = el('button', { class: 'btn btn--ghost btn--sm', type: 'button', text: 'Restaurar padrão', title: 'Volta para tudo o que tem, por dia, em US$, sem filtros' });
+    const limpar = el('button', { class: 'btn btn--ghost btn--sm', type: 'button', text: 'Restaurar padrão', title: 'Volta para tudo o que tem, por dia, valores reais, em US$, sem filtros' });
     limpar.onclick = () => { voltarPadrao(); render(); $('#dp .dp__trigger').focus(); };
     chips.push(limpar);
   }
@@ -772,10 +774,10 @@ function renderFiltros(linhasPer) {
   $('#fxN').hidden = !nAtivos; $('#fxN').textContent = nAtivos;
 }
 function voltarPadrao() {
-  S.moeda = MOEDA_PADRAO; S.lojas = []; S.affs = []; S.etapas = []; S.prods = []; S.testes = false;
+  S.moeda = MOEDA_PADRAO; S.lojas = []; S.affs = []; S.etapas = []; S.prods = []; S.testes = false; S.acum = false;
   const [a, z] = presetRange(PER_PADRAO); setPer(PER_PADRAO, a, z, { gran: GRAN_PADRAO });
 }
-const ehPadrao = () => S.per.nome === PER_PADRAO && S.gran === GRAN_PADRAO && S.moeda === MOEDA_PADRAO && !S.lojas.length && !S.affs.length && !S.etapas.length && !S.prods.length && !S.testes;
+const ehPadrao = () => S.per.nome === PER_PADRAO && S.gran === GRAN_PADRAO && S.moeda === MOEDA_PADRAO && !S.lojas.length && !S.affs.length && !S.etapas.length && !S.prods.length && !S.testes && !S.acum;
 function toggleArr(arr, v) { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
 function focoMenu(id, v) { const i = $$(id + ' input[type=checkbox]').find(x => x.value === v); if (i) i.focus(); }
 function filtraMenuAff() { const q = normTxt($('#mAff .menu__q input').value.trim()); $$('#mAff .menu__list label').forEach(l => { l.hidden = !!q && !l.dataset.q.includes(q); }); }
@@ -1061,6 +1063,20 @@ function buckets(rows) {
   list.forEach(b => { b.a = fin(map.get(b.key)); if (!b.a.n) b.zoom = null; });   // barra vazia não aproxima (QA-10)
   return list;
 }
+// Acumulado: Hora soma do início do dia (zera à 0h); Dia soma do início do mês (zera no dia 1º); Semana e Mês somam
+// desde o início do período. A primeira barra é a do período escolhido (não busca o que ficou antes dele).
+const ZERA = { hora: (a, b) => a.slice(0, 10) !== b.slice(0, 10), dia: (a, b) => a.slice(0, 7) !== b.slice(0, 7), semana: () => false, mes: () => false };
+const ACUM_TXT = { hora: 'acumulado no dia', dia: 'acumulado no mês', semana: 'acumulado no período', mes: 'acumulado no período' };
+const ACUM_TIP = { hora: 'Cada hora soma desde a 0h do dia', dia: 'Cada dia soma desde o dia 1º do mês (ou o início do período)', semana: 'Cada semana soma desde o início do período', mes: 'Cada mês soma desde o início do período' };
+function acumularBuckets(bs) {
+  const z = ZERA[S.gran], as = calc.acumular(bs.map(b => b.a), bs.map(b => b.key), z);
+  let ini = null;
+  return bs.map((b, i) => {
+    if (!i || z(bs[i - 1].key, b.key)) ini = b;
+    const desde = S.gran === 'hora' ? ini.h + 'h' : S.gran === 'dia' ? dm(ini.key) : S.gran === 'semana' ? semLabel(ini.key) : mesLabel(ini.key);
+    return { ...b, a: as[i], t: b.t + ' · acumulado desde ' + desde };
+  });
+}
 /* --- gráfico genérico: eixo X por período, interação comum (dica, setas, clique aproxima, dica presa no celular) --- */
 function nsChart(host, cfg) {
   const plot = el('div', { class: 'combo__plot', tabindex: '0', role: 'group', 'aria-roledescription': 'gráfico', 'aria-label': cfg.aria + ' Use as setas para percorrer; Enter aproxima.' });
@@ -1337,7 +1353,7 @@ const gTab = (function () {
         [b, alca(c.label, () => ws[i], w => { CT.w[c.key] = w; ws[i] = w; t.querySelectorAll('col')[i].style.width = w + 'px'; t.style.width = ws.reduce((a, x) => a + x, 0) + 'px'; }, () => { delete CT.w[c.key]; render(); })]);
     }));
     const body = lin.map(({ d, i }) => el('tr', { 'data-k': d.key }, cs.map(c => el('td', { class: [c.num ? 'num' : '', c.neg && c.neg(d) ? 'neg-txt' : ''].join(' ').trim() || null, text: c.txt(d, i) }))));
-    const foot = el('tr', {}, cs.map((c, i) => i === 0 ? el('td', { class: 'tbl-total-label two' }, ['Total', el('span', { class: 'sub', text: plural(data.length, 'período', 'períodos') })])
+    const foot = el('tr', {}, cs.map((c, i) => i === 0 ? el('td', { class: 'tbl-total-label two' }, [S.acum ? 'Total do período' : 'Total', el('span', { class: 'sub', text: S.acum ? 'linhas: ' + ACUM_TXT[S.gran] : plural(data.length, 'período', 'períodos') })])
       : el('td', { class: 'num' + (c.totNeg && c.totNeg(tot) ? ' neg-txt' : ''), text: c.tot(tot) })));
     t.append(el('colgroup', {}, ws.map(w => el('col', { style: `width:${w}px` }))), el('thead', {}, head), el('tbody', {}, body), el('tfoot', {}, foot));
     t.style.width = ws.reduce((a, x) => a + x, 0) + 'px'; t.style.minWidth = '100%';
@@ -1347,7 +1363,7 @@ const gTab = (function () {
   }
   function copiarTabela() {
     const cs = cols(), v = (c, x) => x == null ? '' : INT.includes(c.key) ? String(x) : PCT.includes(c.key) ? nf2.format(x * 100) : nf2.format(x / 100);
-    const linhas = [linhaTopo() + ' · por ' + { hora: 'hora', dia: 'dia', semana: 'semana', mes: 'mês' }[S.gran],
+    const linhas = [linhaTopo() + ' · por ' + { hora: 'hora', dia: 'dia', semana: 'semana', mes: 'mês' }[S.gran] + (S.acum ? ' · ' + ACUM_TXT[S.gran] : ''),
       cs.map(c => c.label + (PCT.includes(c.key) ? ' (%)' : c.num && !INT.includes(c.key) ? ` (${S.moeda})` : '')).join('\t'),
       ...data.map((d, i) => cs.map(c => c.key === 'per' ? c.txt(d, i) : v(c, c.get(d, i))).join('\t')),
       cs.map(c => c.key === 'per' ? 'Total' : v(c, tot[c.key])).join('\t')];
@@ -1363,32 +1379,37 @@ function renderGrafico(rows, aTot) {
   const G = { hora: 'Hora', dia: 'Dia', semana: 'Semana', mes: 'Mês' };
   seg($('#segGran'), Object.keys(G).map(v => { const ok = granOk(v, S.per.ini, S.per.fim); return { v, t: G[v], dis: ok === true ? null : ok }; }), S.gran,
     v => { S.gran = v; S.granManual = true; render(); $(`#segGran [data-v="${v}"]`)?.focus(); });
-  const med = recMedido(), aviso = med ? avisoFrontend() : null;
-  const bs = buckets(rows), eq = med && !aviso ? aTot.aovEq : null;   // sem frontend no filtro não há L0; só frontend: o L0 da sessão não se compara
+  seg($('#segAcum'), [{ v: 'real', t: 'Real', tip: 'Cada barra mostra só aquele período' }, { v: 'acum', t: 'Acumulado', tip: ACUM_TIP[S.gran] }], S.acum ? 'acum' : 'real',
+    v => { S.acum = v === 'acum'; render(); $(`#segAcum [data-v="${v}"]`)?.focus(); });
+  const med = recMedido(), aviso = med ? avisoFrontend() : null, ac = S.acum;
+  const bs0 = buckets(rows), bs = ac ? acumularBuckets(bs0) : bs0, eq = med && !aviso ? aTot.aovEq : null;   // sem frontend no filtro não há L0; só frontend: o L0 da sessão não se compara
   const nomeAov = !med ? 'Contribuição por FE pago' : aviso ? 'AOV do frontend' : 'AOV';
   const unid = { hora: ['hora', 'horas'], dia: ['dia', 'dias'], semana: ['semana', 'semanas'], mes: ['mês', 'meses'] }[S.gran];
   const neste = { hora: 'nesta hora', dia: 'neste dia', semana: 'nesta semana', mes: 'neste mês' }[S.gran];
   // título do cartão: a conclusão dos dois gráficos
   const comAov = bs.filter(b => b.a.aov != null), acima = comAov.filter(b => eq != null && b.a.aov >= eq).length;
-  const tAov = comAov.length && eq != null ? (comAov.length === 1 ? `AOV ${acima ? 'acima' : 'abaixo'} do L0 ${neste}` : `AOV acima do L0 em ${acima} de ${plural(comAov.length, unid[0], unid[1])}`) : null;
+  const tAov = comAov.length && eq != null ? (comAov.length === 1 ? `AOV ${acima ? 'acima' : 'abaixo'} do L0 ${neste}` : `AOV ${ac ? 'acumulado ' : ''}acima do L0 em ${acima} de ${plural(comAov.length, unid[0], unid[1])}`) : null;
   const tApr = aTot.pAprov != null ? `aprovação de ${pct(aTot.pAprov)}` : null;
   $('#gTitle').textContent = [tAov, tApr].filter(Boolean).join('; ').replace(/^./, c => c.toUpperCase()) || 'Vendas e AOV por período';
-  $('#gSub').textContent = `Evolução por ${{ hora: 'hora', dia: 'dia', semana: 'semana', mes: 'mês' }[S.gran]} · ${sym()} · dia de Brasília`;
+  $('#gSub').textContent = `Evolução por ${{ hora: 'hora', dia: 'dia', semana: 'semana', mes: 'mês' }[S.gran]}${ac ? ' · ' + ACUM_TXT[S.gran] : ''} · ${sym()} · dia de Brasília`;
+  $('#g1Title').textContent = 'Vendas aprovadas × reprovadas' + (ac ? ' · ' + ACUM_TXT[S.gran] : '');
+  $('#g2Title').textContent = 'AOV e take rate' + (ac ? ' · ' + ACUM_TXT[S.gran] : '');
   // legendas
   const leg1 = [el('li', {}, [el('span', { class: 'key-bar', 'aria-hidden': 'true' }), 'Aprovadas']),
     el('li', {}, [el('span', { class: 'key-bar key-bar--rec', 'aria-hidden': 'true' }), 'Recusadas no cartão']),
     el('li', {}, [el('span', { class: 'key-bar key-bar--pend', 'aria-hidden': 'true' }), 'Pendentes']),
-    el('li', {}, [el('span', { class: 'key-line', 'aria-hidden': 'true' }), '% aprovação (eixo direito)'])];
+    el('li', {}, [el('span', { class: 'key-line', 'aria-hidden': 'true' }), (ac ? '% aprovação acumulada' : '% aprovação') + ' (eixo direito)'])];
   const leg2 = [el('li', {}, [el('span', { class: 'key-bar', 'aria-hidden': 'true' }), nomeAov]),
-    el('li', {}, [el('span', { class: 'key-line', 'aria-hidden': 'true' }), 'Take rate (eixo direito)'])];
+    el('li', {}, [el('span', { class: 'key-line', 'aria-hidden': 'true' }), (ac ? 'Take rate acumulado' : 'Take rate') + ' (eixo direito)'])];
   if (eq != null) leg2.push(el('li', {}, [el('span', { class: 'key-ref', 'aria-hidden': 'true' }), 'L0 (lucro zero)']));
   const parc = bs.some(b => b.parcial && b.a.V > 0), poucos = bs.some(b => b.a.FP > 0 && b.a.FP < 3);
   const extra = [parc ? el('li', {}, [el('span', { class: 'key-parc', 'aria-hidden': 'true' }), 'parcial']) : null,
     poucos ? el('li', {}, [el('svg:svg', { width: 10, height: 10, 'aria-hidden': 'true' }, el('svg:circle', { class: 'c-dot--hollow', cx: 5, cy: 5, r: 3.5 })), 'menos de 3 frontends']) : null].filter(Boolean);
   $('#g1Leg').replaceChildren(...leg1, ...extra.map(x => x.cloneNode(true)));
   $('#g2Leg').replaceChildren(...leg2, ...extra);
-  $('#g1Sub').textContent = `Aprovadas = vendas válidas de todas as etapas. Recusadas e pendentes = só frontend (oferta recusada pelo cliente não é reprovação). % aprovação = frontends pagos ÷ (pagos + recusados).`;
-  $('#g2Sub').textContent = `${tAov ? tAov + '. ' : ''}${nomeAov} = vendas ÷ frontends pagos. Take rate = frontends pagos com pelo menos 1 upsell ou downsell aceito ÷ frontends pagos.`;
+  const pre = ac ? ACUM_TIP[S.gran] + ': barras e linha somam todos os períodos até ali (as taxas são refeitas sobre as somas). ' : '';
+  $('#g1Sub').textContent = `${pre}Aprovadas = vendas válidas de todas as etapas. Recusadas e pendentes = só frontend (oferta recusada pelo cliente não é reprovação). % aprovação = frontends pagos ÷ (pagos + recusados).`;
+  $('#g2Sub').textContent = `${tAov ? tAov + '. ' : ''}${ac ? ACUM_TIP[S.gran] + '. ' : ''}${nomeAov} = vendas ÷ frontends pagos. Take rate = frontends pagos com pelo menos 1 upsell ou downsell aceito ÷ frontends pagos.`;
   const comVenda = bs.filter(b => b.a.V > 0).length;
   const nota = $('#gNote');
   nota.hidden = comVenda >= 2;
