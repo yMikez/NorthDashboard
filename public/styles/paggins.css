@@ -667,8 +667,12 @@ button.chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--
 .c-plot.has-focus .c-bar2 { opacity: .4; }
 .c-plot.has-focus .c-bar2.is-on { opacity: 1; }
 .c-bar--aov.is-fraco { opacity: .5; }
-.c-plabel { fill: var(--text); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
-.c-plabel.is-fraco { fill: var(--text-3); font-weight: 500; }
+.c-plabel rect { fill: var(--surface); stroke: var(--series-2); stroke-width: 1; }
+.c-plabel text { fill: var(--series-2); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.c-plabel.is-fraco rect { stroke: var(--border-strong); }
+.c-plabel.is-fraco text { fill: var(--text-3); font-weight: 600; }
+.c-blabel { fill: var(--text-2); font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.c-blabel--in { fill: var(--surface); font-weight: 600; }
 .c-tick--s2, .c-band--s2 { fill: var(--series-2); }
 .legend .key-bar--rec { background: var(--rec); width: 6px; }
 .legend .key-bar--pend { background: repeating-linear-gradient(45deg, var(--pend) 0 2px, var(--surface) 2px 3.5px); width: 6px; }

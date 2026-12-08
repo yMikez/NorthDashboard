@@ -476,8 +476,12 @@ const PRESETS = [
   ['Mês passado', () => { const f = addD(HOJE.slice(0, 8) + '01', -1); return [f.slice(0, 8) + '01', f]; }, () => MESL[+addD(HOJE.slice(0, 8) + '01', -1).slice(5, 7) - 1]],
   ['Semana atual', () => [segIni(HOJE), HOJE], () => 'seg–dom'],
   ['Semana passada', () => [addD(segIni(HOJE), -7), addD(segIni(HOJE), -1)]],
-  ['Tudo o que tem', () => [INI_COM, HOJE], () => 'desde ' + dm(INI_COM)],
+  ['Tudo o que tem', () => [iniTudo(), HOJE], () => 'desde ' + dm(iniTudo())],
 ];
+// início de "Tudo o que tem" = 1º dia com pedido de verdade (sem "Incluir testes") ou com qualquer pedido (com testes).
+// Antes era a data fixa do início comercial; dias vazios no meio do período continuam no eixo.
+const MIN_COM = R.reduce((m, r) => r.dia >= INI_COM && (m == null || r.dia < m) ? r.dia : m, null) || INI_COM;
+const iniTudo = () => S.testes ? MIN_DIA : MIN_COM;
 const presetRange = nome => { const p = PRESETS.find(p => p[0] === nome); return p ? p[1]() : null; };
 const diaVelho = () => isoDia(Date.now() - 3 * 36e5) > HOJE;   // a página foi aberta depois do dia da leitura
 const presetNome = n => !diaVelho() ? n : n === 'Hoje' ? `Dia da leitura (${dm(HOJE)})` : n === 'Ontem' ? `Véspera (${dm(addD(HOJE, -1))})` : n;
@@ -1155,41 +1159,68 @@ const eixoPct = (g, geo, rot) => {   // eixo direito 0–100%, na cor da linha
   g.push(el('svg:text', { class: 'c-band c-band--s2', x: W - m.r + 8 + 26, y: m.t - 10, 'text-anchor': 'end', text: rot }));
   return y;
 };
-const topo = vmax => { const s = niceStep(Math.max(vmax, 1), 3); return [Math.ceil(Math.max(vmax, 1) / s) * s, s]; };
+// eixo esquerdo com 4 intervalos (5 marcas) para alinhar às marcas 0/25/50/75/100% da direita; passo redondo (1, 2, 2,5 ou 5 × 10^k)
+const topo = vmax => {
+  const us = Math.max(vmax, 100) / 100, p = Math.pow(10, Math.floor(Math.log10(us / 4)));
+  const passo = [1, 2, 2.5, 5, 10].map(f => f * p).find(x => x * 4 >= us - 1e-9) * 100;
+  return [passo * 4, passo];
+};
 const barra = (x, yTop, yBase, w) => { const h = yBase - yTop, r = Math.max(0, Math.min(3, w / 2, h)); return `M${x},${yBase}V${yTop + r}Q${x},${yTop} ${x + r},${yTop}H${x + w - r}Q${x + w},${yTop} ${x + w},${yTop + r}V${yBase}Z`; };
-// linha em % com rótulo em cada ponto: acima do ponto, com halo; alternados quando não cabem (modo hora); poucos frontends = vazado e cinza.
-// Um rótulo nunca cobre barra: se cobriria, sobe para cima do topo da barra; se sair da área do gráfico, vai para o lado do ponto.
-function linhaPct(g, data, geo, yP, val, idx, barras = []) {
-  const { cx, step, m, W, y0 } = geo;
+// linha em % com rótulo colado no ponto: pílula (fundo da superfície, borda na cor da série) acima do ponto, ou abaixo se
+// encostar no topo; pode ficar sobre a barra. Rótulos vizinhos não se sobrepõem: alterna quando não cabem (modo hora).
+// Devolve as caixas dos rótulos desenhados, para o valor da barra desviar deles.
+const F_PL = '700 11px Inter, system-ui, sans-serif', F_BL = '500 10px Inter, system-ui, sans-serif';
+function linhaPct(g, data, geo, yP, val, idx) {
+  const { cx, step, m } = geo;
   let d = '', prevOk = false;
   data.forEach((b, i) => { const v = val(b); const ok = v != null; if (ok) d += (prevOk ? 'L' : 'M') + cx(i).toFixed(1) + ' ' + yP(v).toFixed(1); prevOk = ok; });
   if (d) g.push(el('svg:path', { class: 'c-line', d }));
-  const lw = medir('100,0%', F12B) + 6, cada = Math.max(data.length > 16 ? 2 : 1, Math.ceil(lw / step)), last = data.length - 1;
-  // caixa do rótulo (texto de 11 px + halo) para a âncora e a linha de base dadas
-  const caixa = (x, yl, anc, w) => { const x1 = anc === 'start' ? x : anc === 'end' ? x - w : x - w / 2; return { x1: x1 - 2, x2: x1 + w + 2, y1: yl - 11, y2: yl + 3 }; };
-  const cobre = c => barras.some(r => c.x1 < r.x2 && c.x2 > r.x1 && c.y1 < r.y2 && c.y2 > r.y1);
-  const dentro = c => c.y1 >= m.t - 4 && c.y2 <= y0 - 1 && c.x1 >= m.l && c.x2 <= W - m.r;
+  const PH = 16, lw = medir('100,0%', F_PL) + 10 + 4, last = data.length - 1;
+  const cada = S.gran === 'hora' ? Math.max(data.length > 16 ? 2 : 1, Math.ceil(lw / step)) : 1;   // hora: alterna, como antes
+  const caixas = [], rots = [], pontos = [];
   data.forEach((b, i) => {
     const v = val(b); if (v == null) return;
     const poucos = b.a.FP < 3, x = cx(i), y = yP(v);
     g.push(el('svg:circle', { class: 'c-dot' + (poucos ? ' c-dot--hollow' : ''), cx: x, cy: y, r: data.length > 48 && !poucos && i !== idx ? 2.5 : 4 }));
-    if ((last - i) % cada && i !== idx) return;
-    const txt = pct(v), w = medir(txt, F12B);
-    const yl0 = y - 10 < m.t + 2 ? y + 18 : y - 10;
-    // topo das barras que a caixa do rótulo (centrada no ponto) cruzaria na horizontal
-    const sob = barras.filter(r => { const c = caixa(x, yl0, 'middle', w); return c.x1 < r.x2 && c.x2 > r.x1; });
-    const topoB = sob.length ? Math.min(...sob.map(r => r.y1)) : null;
-    // barras da própria coluna: o rótulo de lado começa depois delas
-    const col = barras.filter(r => r.x2 > x - step / 2 && r.x1 < x + step / 2);
-    const xr = Math.max(x + 8, ...col.map(r => r.x2 + 4)), xe = Math.min(x - 8, ...col.map(r => r.x1 - 4));
-    const cand = [[x, yl0, 'middle']];
-    if (topoB != null) cand.push([x, topoB - 6, 'middle']);
-    for (const dy of [4, -8, 16, -20, 28, -32, 40, -44, 52, -56]) cand.push([xr, y + dy, 'start'], [xe, y + dy, 'end']);
-    let ok = cand.find(([px, yl, anc]) => { const c = caixa(px, yl, anc, w); return dentro(c) && !cobre(c); });
-    if (!ok) return;   // nenhum lugar livre (só no modo hora, com barras densas): sem rótulo; o valor segue na dica e na tabela
-    g.push(el('svg:text', { class: 'c-plabel' + (poucos ? ' is-fraco' : ''), x: ok[0], y: ok[1], 'text-anchor': ok[2], text: txt }));
+    pontos.push({ x1: x - 6, x2: x + 6, y1: y - 6, y2: y + 6 });
+    if (i !== idx && (last - i) % cada) return;
+    const txt = pct(v), w = medir(txt, F_PL) + 10;
+    let yc = y - 7 - PH / 2;                       // centro da pílula, acima do ponto
+    if (yc - PH / 2 < m.t - 8) yc = y + 7 + PH / 2;  // encostou no topo: abaixo do ponto
+    rots.push({ i, x, y, w, yc, txt, poucos, c: { x1: x - w / 2 - 1, x2: x + w / 2 + 1, y1: yc - PH / 2 - 1, y2: yc + PH / 2 + 1 } });
   });
+  // vizinhos não se sobrepõem: o ponto em foco e os mais recentes têm a vez
+  rots.sort((p1, p2) => (p2.i === idx) - (p1.i === idx) || p2.i - p1.i);
+  const vez = [];
+  for (const r of rots) { if (!caixas.some(k => r.c.x1 < k.x2 && r.c.x2 > k.x1 && r.c.y1 < k.y2 && r.c.y2 > k.y1)) { caixas.push(r.c); vez.push(r); } }
+  for (const r of vez.sort((p1, p2) => p1.i - p2.i)) {   // no DOM, na ordem do eixo
+    g.push(el('svg:g', { class: 'c-plabel' + (r.poucos ? ' is-fraco' : ''), 'data-cx': r.x.toFixed(1), 'data-cy': r.y.toFixed(1) }, [
+      el('svg:rect', { x: r.x - r.w / 2, y: r.yc - PH / 2, width: r.w, height: PH, rx: PH / 2 }),
+      el('svg:text', { x: r.x, y: r.yc + 4, 'text-anchor': 'middle', text: r.txt })]));
+  }
+  return caixas.concat(pontos);
 }
+// valor da barra principal no topo (cinza, menor); some no modo hora, com mais de 16 barras ou sem espaço; o rótulo da linha vence:
+// se colidir, o valor desce para dentro da barra (se couber) ou some
+function valorBarras(g, data, geo, itens, caixas) {
+  if (S.gran === 'hora' || data.length > 16) return;
+  const toca = c => caixas.some(k => c.x1 < k.x2 && c.x2 > k.x1 && c.y1 < k.y2 && c.y2 > k.y1);
+  for (const { x, yTop, txt, bw } of itens) {
+    const w = medir(txt, F_BL) + 4;
+    if (w > geo.step - 4) continue;
+    const fora = { x1: x - w / 2, x2: x + w / 2, y1: yTop - 15, y2: yTop - 2 };
+    const dentro = { x1: x - w / 2, x2: x + w / 2, y1: yTop + 2, y2: yTop + 15 };
+    if (fora.y1 >= geo.m.t - 12 && !toca(fora)) g.push(el('svg:text', { class: 'c-blabel', x, y: yTop - 5, 'text-anchor': 'middle', text: txt }));
+    else if (geo.y0 - yTop >= 20 && w <= bw && !toca(dentro)) g.push(el('svg:text', { class: 'c-blabel c-blabel--in', x, y: yTop + 12, 'text-anchor': 'middle', text: txt }));
+    else {   // acima do rótulo da linha que ocupa o topo da barra, se couber na área
+      const k = caixas.filter(k => fora.x1 < k.x2 && fora.x2 > k.x1 && k.y2 > yTop - 15 && k.y1 < yTop + 15);
+      const yb = k.length ? Math.min(...k.map(c => c.y1)) - 3 : null;
+      const sobe = yb == null ? null : { x1: fora.x1, x2: fora.x2, y1: yb - 12, y2: yb };
+      if (sobe && sobe.y1 >= geo.m.t - 12 && !toca(sobe)) g.push(el('svg:text', { class: 'c-blabel', x, y: yb - 2, 'text-anchor': 'middle', text: txt }));
+    }
+  }
+}
+const curto = v => nfc.format(v / 100);   // centavos → "28,2 mil"
 const kq = (st, extra = '') => el('i', { class: 'tip__k', style: st + extra });
 const linhaTip = (k, nome, val, sub) => [el('div', { class: 'tip__row' }, [k || el('i'), el('span', { text: nome }), el('b', { text: val })]), sub ? el('div', { class: 'tip__row--sub', text: sub }) : null];
 const valN = (v, n, um, muitos) => `${fm(v)} · ${plural(n, um, muitos)}`;
@@ -1202,11 +1233,10 @@ const graf1 = nsChart($('#g1'), {
     const [top, s] = topo(Math.max(...data.map(d => Math.max(d.a.V, d.a.RECv + d.a.PENDfv)), 0));
     const y = eixoUS(g, geo, top, s, `Vendas (${sym()})`);
     const yP = eixoPct(g, geo, '% aprov.');
-    const bw = Math.max(3, Math.min(30, step * 0.5)), bw2 = Math.max(2, bw * 0.38), barras = [];
+    const bw = Math.max(3, Math.min(30, step * 0.5)), bw2 = Math.max(2, bw * 0.38), vals = [];
     data.forEach((d, i) => {
       const x = cx(i) - (bw + bw2 + 1) / 2, on = i === idx ? ' is-on' : '';
-      if (d.a.V > 0) barras.push({ x1: x, x2: x + bw, y1: y(d.a.V), y2: y0 });
-      if (d.a.RECv + d.a.PENDfv > 0) barras.push({ x1: x + bw + 1, x2: x + bw + 1 + bw2, y1: y(d.a.RECv + d.a.PENDfv), y2: y0 });
+      if (d.a.V > 0) vals.push({ x: x + bw / 2, yTop: y(d.a.V), txt: curto(d.a.V), bw });
       if (d.a.V > 0) {
         const p = barra(x, y(d.a.V), y0, bw);
         g.push(el('svg:path', { class: 'c-bar' + on, d: p }));
@@ -1220,7 +1250,7 @@ const graf1 = nsChart($('#g1'), {
         g.push(el('svg:rect', { x: x2, y: yt, width: bw2, height: yb - yt, fill: 'url(#g1Pend)', 'pointer-events': 'none' }));
       }
     });
-    linhaPct(g, data, geo, yP, d => d.a.pAprov, idx, barras);
+    valorBarras(g, data, geo, vals, linhaPct(g, data, geo, yP, d => d.a.pAprov, idx));
   },
   dica(d) {
     const a = d.a;
@@ -1243,20 +1273,22 @@ const graf2 = nsChart($('#g2'), {
     const [top, s] = topo(Math.max(...data.map(d => d.a.aov || 0), eq || 0));
     const y = eixoUS(g, geo, top, s, `${ctx.nomeAov} (${sym()})`);
     const yP = eixoPct(g, geo, 'take rate');
-    const bw = Math.max(3, Math.min(30, step * 0.55)), barras = [];
+    const bw = Math.max(3, Math.min(30, step * 0.55)), vals = [];
     data.forEach((d, i) => {
       if (d.a.aov == null || d.a.aov <= 0) return;
-      barras.push({ x1: cx(i) - bw / 2, x2: cx(i) + bw / 2, y1: y(d.a.aov), y2: y0 });
+      vals.push({ x: cx(i), yTop: y(d.a.aov), txt: `${sym()} ${nf0.format(Math.round(d.a.aov / 100))}`, bw });
       const p = barra(cx(i) - bw / 2, y(d.a.aov), y0, bw);
       g.push(el('svg:path', { class: 'c-bar c-bar--aov' + (d.a.FP < 3 ? ' is-fraco' : '') + (i === idx ? ' is-on' : ''), d: p }));
       if (d.parcial) g.push(el('svg:path', { d: p, fill: 'url(#g2Hatch)', 'pointer-events': 'none' }));
     });
+    let refCx = null;
     if (eq != null) {
       const ye = y(eq);
+      refCx = { x1: m.l + 2, x2: m.l + 6 + medir(`L0 ${fm(eq)}`, F12B), y1: ye - 18, y2: ye - 1 };
       g.push(el('svg:line', { class: 'c-ref', x1: m.l, x2: W - m.r, y1: ye, y2: ye }));
       g.push(el('svg:text', { class: 'c-ref-label', x: m.l + 4, y: ye - 5, 'text-anchor': 'start', text: `L0 ${fm(eq)}` }));
     }
-    linhaPct(g, data, geo, yP, d => d.a.takeFP, idx, barras);
+    valorBarras(g, data, geo, vals, linhaPct(g, data, geo, yP, d => d.a.takeFP, idx).concat(refCx ? [refCx] : []));
   },
   dica(d, ctx) {
     const a = d.a, eq = ctx.eq;
@@ -1974,6 +2006,11 @@ function fuCopiar() {
 $('#uCopy').onclick = fuCopiar;
 
 function render() {
+  // "Tudo o que tem" acompanha o filtro de testes (o início muda quando liga ou desliga)
+  if (S.per.nome === 'Tudo o que tem') {
+    const [a, z] = presetRange('Tudo o que tem');
+    if (a !== S.per.ini || z !== S.per.fim) { S.per.ini = a; S.per.fim = z; if (granOk(S.gran, a, z) !== true) { S.gran = granDe(S.per.nome, a, z); S.granManual = false; } dp.sync(); }
+  }
   // moeda: se a escolhida sumiu do período, volta para USD (ou a de mais vendas) e avisa
   const linhasPer = linhasTeste().filter(r => r.dia >= S.per.ini && r.dia <= S.per.fim);
   const presentes = new Map();
