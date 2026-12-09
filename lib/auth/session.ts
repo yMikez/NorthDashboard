@@ -49,6 +49,10 @@ export function invalidateSessionCache(sessionId?: string): void {
   else sessionCache.clear();
 }
 
+/**
+ * Cria a sessão. Só o login que passou pelo 2FA chama isto (mfaAt = agora):
+ * sessão sem mfaAt — as criadas antes do 2FA obrigatório — não vale mais.
+ */
 export async function createSession(
   userId: string,
   meta: { ipAddress?: string | null; userAgent?: string | null } = {},
@@ -62,6 +66,7 @@ export async function createSession(
       expiresAt,
       ipAddress: meta.ipAddress ?? null,
       userAgent: meta.userAgent ?? null,
+      mfaAt: new Date(),
     },
   });
   return { id, expiresAt };
@@ -89,12 +94,18 @@ export async function getSessionUserById(sessionId: string): Promise<SessionUser
     select: {
       id: true,
       expiresAt: true,
+      mfaAt: true,
       user: {
         select: { id: true, email: true, name: true, role: true, allowedTabs: true, active: true, networkId: true, portfolioRole: true },
       },
     },
   });
   if (!session) return null;
+  // Sessão de antes do 2FA obrigatório: apaga e força novo login.
+  if (!session.mfaAt) {
+    await db.session.deleteMany({ where: { id: sessionId } }).catch(() => {});
+    return null;
+  }
   if (session.expiresAt.getTime() < Date.now()) {
     await db.session.deleteMany({ where: { id: sessionId } }).catch(() => {});
     return null;

@@ -604,9 +604,9 @@ enum UserRole {
 // função (e não é ADMIN) só vê os afiliados da própria carteira e da equipe
 // abaixo dele (lib/portfolio/scope.ts).
 enum PortfolioRole {
-  AFF_MANAGER  // Gerente de afiliados (por região)
+  AFF_MANAGER // Gerente de afiliados (por região)
   SQUAD_LEADER // responde ao Gerente
-  HUNTER       // responde ao Squad Leader
+  HUNTER // responde ao Squad Leader
 }
 
 // Dashboard users. ADMIN sees everything and can manage other users.
@@ -614,19 +614,35 @@ enum PortfolioRole {
 // AVAILABLE_TABS in lib/auth/tabs.ts at write time, not at the DB level).
 // NETWORK_PARTNER is scoped to a single Network via networkId.
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String
-  name         String?
-  role         UserRole  @default(MEMBER)
-  allowedTabs  String[]  @default([])
-  active       Boolean   @default(true)
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  createdById  String?
+  id                String             @id @default(cuid())
+  email             String             @unique
+  passwordHash      String
+  name              String?
+  role              UserRole           @default(MEMBER)
+  allowedTabs       String[]           @default([])
+  active            Boolean            @default(true)
+  lastLoginAt       DateTime?
+  createdAt         DateTime           @default(now())
+  createdById       String?
+  // Login (docs/specs/login-2fa-convites.md): IP do último login, 2FA por
+  // app autenticador (TOTP, obrigatório pra todos desde 2026-12-09),
+  // códigos de recuperação (sha256, uso único), trava por tentativas.
+  lastLoginIp       String?
+  totpSecret        String?
+  totpEnabledAt     DateTime?
+  // Último passo de 30 s aceito: o mesmo código não entra duas vezes.
+  totpLastCounter   Int?
+  recoveryCodes     String[]           @default([])
+  failedLoginCount  Int                @default(0)
+  lockedUntil       DateTime?
+  passwordChangedAt DateTime?
+  // Convite por e-mail: conta criada sem senha até a pessoa aceitar.
+  invitedAt         DateTime?
+  inviteAcceptedAt  DateTime?
+  authTokens        AuthToken[]
   // Pra role=NETWORK_PARTNER esse campo é obrigatório (FK pro Network
   // que ele representa). Pra ADMIN/MEMBER fica null.
-  networkId    String?
+  networkId         String?
   // Carteira: função, a quem responde (Hunter → Squad Leader → Gerente) e
   // região (Brasil, USA, Europa… rótulo livre).
   portfolioRole     PortfolioRole?
@@ -635,7 +651,7 @@ model User {
   portfolioChildren User[]             @relation("PortfolioTree")
   region            String?
   ownedPartners     AffiliatePartner[] @relation("PartnerOwner")
-  sessions     Session[]
+  sessions          Session[]
 
   network         Network?          @relation(fields: [networkId], references: [id])
   signedContracts NetworkContract[] @relation("ContractSignedBy")
@@ -646,16 +662,62 @@ model User {
 }
 
 model Session {
-  id        String   @id // random hex token; IS the cookie value
+  id        String    @id // random hex token; IS the cookie value
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   ipAddress String?
   userAgent String?
+  // Instante em que o 2FA foi confirmado. Sessão sem ele (criada antes do
+  // 2FA obrigatório) não vale mais — força novo login com o app.
+  mfaAt     DateTime?
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// Token de uso único: convite (definir a 1ª senha), redefinição de senha e
+// o desafio do 2FA entre a senha e o código. Só o sha256 fica no banco.
+model AuthToken {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // INVITE | PASSWORD_RESET | LOGIN_2FA | LOGIN_ENROLL
+  purpose     String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  attempts    Int       @default(0)
+  // LOGIN_ENROLL: segredo TOTP proposto (só vira do usuário quando ele
+  // confirma um código). Nada sensível além disso.
+  data        Json?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+// Trilha de auditoria do acesso: login (ok/falha/trava), 2FA, criação,
+// convite, edição, desativação, exclusão, reset de senha/2FA. Guarda e-mail
+// e nome em texto (snapshot) — a linha sobrevive à exclusão do usuário.
+model AuthAuditLog {
+  id          String   @id @default(cuid())
+  at          DateTime @default(now())
+  action      String
+  actorId     String?
+  actorEmail  String?
+  targetId    String?
+  targetEmail String?
+  ip          String?
+  userAgent   String?
+  details     Json?
+
+  @@index([at])
+  @@index([targetId, at])
+  @@index([actorId, at])
+  @@index([action, at])
 }
 
 // ============================================================
@@ -2411,31 +2473,31 @@ model ClickUpChannel {
 }
 
 model ClickUpMessage {
-  id           String         @id // id da mensagem no ClickUp
-  channelId    String
-  channel      ClickUpChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  id            String         @id // id da mensagem no ClickUp
+  channelId     String
+  channel       ClickUpChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
   // Raiz da thread (null = a própria mensagem é raiz).
-  parentId     String?
-  userId       String?
-  userName     String?
-  type         String // message | post
-  title        String? // título do post (anúncio)
-  content      String
-  postedAt     DateTime
-  repliesCount Int            @default(0)
+  parentId      String?
+  userId        String?
+  userName      String?
+  type          String // message | post
+  title         String? // título do post (anúncio)
+  content       String
+  postedAt      DateTime
+  repliesCount  Int            @default(0)
   // Extração de decisões (só nas raízes): impressão do conteúdo da thread
   // na última leitura da IA — muda quando entra resposta nova.
   extractedHash String?
   extractedAt   DateTime?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([channelId, postedAt])
   @@index([parentId])
 }
 
 enum DecisionStatus {
-  DETECTED  // a IA achou; ninguém revisou
+  DETECTED // a IA achou; ninguém revisou
   CONFIRMED // alguém confirmou
   DISCARDED // não era decisão (some das análises)
 }

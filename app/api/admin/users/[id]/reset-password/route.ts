@@ -9,6 +9,8 @@ import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth/guard';
 import { hashPassword, validatePasswordStrength } from '@/lib/auth/password';
 import { logger } from '@/lib/logger';
+import { auditAuth } from '@/lib/auth/audit';
+import { invalidateSessionCache } from '@/lib/auth/session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,11 +37,13 @@ export async function POST(
   if (!target) return NextResponse.json({ error: 'not found' }, { status: 404 });
 
   const passwordHash = await hashPassword(password);
-  await db.user.update({ where: { id }, data: { passwordHash } });
+  await db.user.update({ where: { id }, data: { passwordHash, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null } });
 
   // Derruba sessões — se está mudando a senha do próprio user logado, ele
   // vai precisar logar de novo na próxima requisição.
   await db.session.deleteMany({ where: { userId: id } }).catch(() => {});
+  invalidateSessionCache();
+  await auditAuth('user.password.reset_by_admin', { actor: auth.user, target: target, req });
 
   logger.info({ actorId: auth.user.id, userId: id, email: target.email }, 'admin.users.resetPassword');
   return NextResponse.json({ ok: true });

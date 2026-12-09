@@ -42,6 +42,12 @@ export async function GET(req: Request) {
       [SETTING_KEYS.northAffiliatesNetworkApiUrl]: Boolean(process.env.NORTHAFFILIATES_NETWORK_API_URL),
       [SETTING_KEYS.pagginsApiKey]: Boolean(process.env.PAGGINS_API_KEY),
       [SETTING_KEYS.pagginsWebhookSecret]: Boolean(process.env.PAGGINS_WEBHOOK_SECRET),
+      [SETTING_KEYS.mailSmtpHost]: Boolean(process.env.MAIL_HOST),
+      [SETTING_KEYS.mailSmtpPort]: Boolean(process.env.MAIL_PORT),
+      [SETTING_KEYS.mailSmtpSecure]: Boolean(process.env.MAIL_SECURE),
+      [SETTING_KEYS.mailSmtpUser]: Boolean(process.env.MAIL_USER),
+      [SETTING_KEYS.mailSmtpPassword]: Boolean(process.env.MAIL_PASSWORD),
+      [SETTING_KEYS.mailFromName]: Boolean(process.env.MAIL_FROM_NAME),
     },
   });
 }
@@ -58,6 +64,13 @@ export async function PUT(req: Request) {
   const key = typeof body.key === 'string' ? body.key.trim() : '';
   if (!isAllowedSettingKey(key)) {
     return NextResponse.json({ error: 'chave não permitida', allowed: Object.values(SETTING_KEYS) }, { status: 400 });
+  }
+  // SMTP manda os links de convite e de redefinição de senha: só sessão de
+  // ADMIN (com 2FA) troca — a chave de ingestão não, pra um segredo vazado
+  // não conseguir desviar esses links pra outro servidor de e-mail.
+  if (key.startsWith('mail.')) {
+    const admin = await requireAdmin();
+    if (!admin.ok) return NextResponse.json({ error: 'configuração de e-mail exige sessão de admin' }, { status: 403 });
   }
   const value = typeof body.value === 'string' ? body.value.trim() : '';
   if (key.endsWith('.commissionPct') && value) {

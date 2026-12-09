@@ -64,6 +64,16 @@ export const SETTING_KEYS = {
   // segredo do webhook (whsec_…, aparece uma vez no painel deles).
   pagginsApiKey: 'paggins.apiKey',
   pagginsWebhookSecret: 'paggins.webhookSecret',
+  // E-mail do dash (convite e redefinição de senha): SMTP. Env MAIL_HOST,
+  // MAIL_PORT, MAIL_SECURE, MAIL_USER, MAIL_PASSWORD, MAIL_FROM_NAME
+  // sobrescrevem (mesmos nomes do NorthAffiliates). Só sessão de ADMIN grava
+  // (a chave de ingestão não — ver /api/admin/integration-settings).
+  mailSmtpHost: 'mail.smtpHost',
+  mailSmtpPort: 'mail.smtpPort',
+  mailSmtpSecure: 'mail.smtpSecure',
+  mailSmtpUser: 'mail.smtpUser',
+  mailSmtpPassword: 'mail.smtpPassword',
+  mailFromName: 'mail.fromName',
 } as const;
 
 // Chaves INTERNAS (não editáveis pela UI): marcador incremental do mapping.
@@ -132,7 +142,7 @@ export async function listSettingsMasked(): Promise<
 > {
   const rows = await db.integrationSetting.findMany({ orderBy: { key: 'asc' } });
   return rows.map((r) => {
-    const secret = /apikey|secret|token/i.test(r.key);
+    const secret = /apikey|secret|token|password/i.test(r.key);
     return {
       key: r.key,
       value: secret ? maskSecret(r.value) : r.value,
@@ -234,6 +244,29 @@ export async function getPagginsApiKey(): Promise<string | null> {
   const env = process.env.PAGGINS_API_KEY?.trim();
   if (env) return env;
   return getSetting(SETTING_KEYS.pagginsApiKey);
+}
+
+export interface MailConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  password: string;
+  fromName: string;
+}
+
+/** SMTP do dash: env (MAIL_*) vence o banco, campo a campo. null = não configurado. */
+export async function getMailConfig(): Promise<MailConfig | null> {
+  const pick = async (env: string, key: SettingKey) => process.env[env]?.trim() || (await getSetting(key)) || '';
+  const host = await pick('MAIL_HOST', SETTING_KEYS.mailSmtpHost);
+  const user = await pick('MAIL_USER', SETTING_KEYS.mailSmtpUser);
+  const password = await pick('MAIL_PASSWORD', SETTING_KEYS.mailSmtpPassword);
+  if (!host || !user || !password) return null;
+  const port = Number(await pick('MAIL_PORT', SETTING_KEYS.mailSmtpPort)) || 465;
+  const secureRaw = await pick('MAIL_SECURE', SETTING_KEYS.mailSmtpSecure);
+  const secure = secureRaw ? secureRaw !== 'false' : port === 465;
+  const fromName = (await pick('MAIL_FROM_NAME', SETTING_KEYS.mailFromName)) || 'NorthScale Dashboard';
+  return { host, port, secure, user, password, fromName };
 }
 
 /** Segredo(s) do webhook da Paggins — vírgula separa o antigo do novo na troca. */

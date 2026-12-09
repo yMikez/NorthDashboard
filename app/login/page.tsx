@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 
 // Tela de login no NorthScale Design System 1.0: interface clara (segue o
 // tema do html[data-theme]), só tokens var(--…), sem efeito decorativo.
@@ -40,6 +40,17 @@ const loginCss = `
   cursor: pointer;
 }
 .ns-login-toggle:hover { background-color: var(--bg-hover); }
+.ns-login-link {
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  min-height: 24px;
+}
 .ns-login-toggle[aria-pressed="true"] {
   background-color: var(--bg-hover);
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -65,6 +76,13 @@ const loginCss = `
 
 type LoginError = { message: string; credentials: boolean };
 
+/** Etapas: senha → (código do app | cadastro do app) → códigos de recuperação. */
+type Step =
+  | { kind: 'credentials' }
+  | { kind: 'totp'; challenge: string }
+  | { kind: 'enroll'; challenge: string; secret: string; qrSvg: string; otpauthUrl: string }
+  | { kind: 'recovery'; codes: string[] };
+
 /** Destino pós-login: só caminho do mesmo site. Bloqueia ?next=https://…,
  *  //host e javascript: (redirecionamento aberto / XSS no login). */
 function safeNext(raw: string | null): string {
@@ -85,6 +103,18 @@ function safeNext(raw: string | null): string {
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [step, setStep] = useState<Step>({ kind: 'credentials' });
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Vindo de "definir senha": e-mail já preenchido e aviso de sucesso.
+  useEffect(() => {
+    const q = new URL(window.location.href).searchParams;
+    const e = q.get('email');
+    if (e) setEmail(e);
+    if (q.get('senha') === 'ok') setNotice('Senha salva. Entre com ela — em seguida você cadastra o app autenticador.');
+  }, []);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState<LoginError | null>(null);
@@ -122,13 +152,61 @@ export default function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) fail('E-mail ou senha incorretos.', true);
+        else if (res.status === 429) fail(data.error || 'Muitas tentativas. Espere alguns minutos e tente de novo.');
         else fail(`Não foi possível entrar (erro ${res.status}). Tente de novo.`);
         return;
       }
-      // Sucesso: segue em "Entrando…" até a navegação trocar a página.
-      window.location.href = safeNext(new URL(window.location.href).searchParams.get('next'));
+      setPassword('');
+      setCode('');
+      setUseRecovery(false);
+      setNotice(null);
+      if (data.step === 'enroll') setStep({ kind: 'enroll', challenge: data.challenge, secret: data.secret, qrSvg: data.qrSvg, otpauthUrl: data.otpauthUrl });
+      else setStep({ kind: 'totp', challenge: data.challenge });
+      busyRef.current = false;
+      setBusy(false);
+    } catch {
+      fail('Falha de rede. Verifique a conexão e tente de novo.');
+    }
+  }
+
+  function goToApp() {
+    // Sucesso: segue em "Entrando…" até a navegação trocar a página.
+    window.location.href = safeNext(new URL(window.location.href).searchParams.get('next'));
+  }
+
+  async function onSubmitCode(e: FormEvent) {
+    e.preventDefault();
+    if (busyRef.current || (step.kind !== 'totp' && step.kind !== 'enroll')) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/auth/2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challenge: step.challenge, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.code === 'challenge_expired') {
+          setStep({ kind: 'credentials' });
+          setCode('');
+          fail(data.error || 'O login expirou. Entre com e-mail e senha de novo.');
+        } else {
+          fail(data.error || 'Código incorreto. Confira o app e tente de novo.', true);
+        }
+        return;
+      }
+      if (Array.isArray(data.recoveryCodes) && data.recoveryCodes.length) {
+        setStep({ kind: 'recovery', codes: data.recoveryCodes });
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+      goToApp();
     } catch {
       fail('Falha de rede. Verifique a conexão e tente de novo.');
     }
@@ -181,91 +259,247 @@ export default function LoginPage() {
             />
           </div>
 
-          <h1
-            style={{
-              margin: 0,
-              fontFamily: 'var(--f-display)',
-              fontSize: 28,
-              lineHeight: '36px',
-              fontWeight: 700,
-              letterSpacing: '-0.01em',
-              fontVariationSettings: 'normal',
-              color: 'var(--fg1)',
-            }}
-          >
-            Acessar o dashboard
-          </h1>
-          <p style={{ margin: '8px 0 24px', fontSize: 14, lineHeight: '22px', color: 'var(--fg4)' }}>
-            Use o e-mail e a senha da sua conta.
-          </p>
+          {step.kind === 'credentials' && (
+            <>
+              <h1 style={titleStyle}>Acessar o dashboard</h1>
+              <p style={subStyle}>Use o e-mail e a senha da sua conta.</p>
 
-          <form onSubmit={onSubmit} style={{ display: 'grid', gap: 16 }}>
-            <Field
-              label="E-mail"
-              name="email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={setEmail}
-              required
-              autoFocus
-              invalid={invalid}
-              describedBy={describedBy}
-            />
-            <Field
-              label="Senha"
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              value={password}
-              onChange={setPassword}
-              required
-              invalid={invalid}
-              describedBy={describedBy}
-              reveal={{ shown: showPassword, onToggle: () => setShowPassword((v) => !v) }}
-            />
+              {notice && <div role="status" style={noticeStyle}>{notice}</div>}
 
-            {error && (
-              <div
-                id={errorId}
-                role="alert"
-                style={{
-                  fontSize: 14,
-                  lineHeight: '22px',
-                  color: 'var(--danger)',
-                  background: 'var(--danger-bg)',
-                  padding: '8px 12px',
-                  borderRadius: 'var(--r-md)',
-                }}
-              >
-                {error.message}
+              <form onSubmit={onSubmit} style={{ display: 'grid', gap: 16 }}>
+                <Field
+                  label="E-mail"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={setEmail}
+                  required
+                  autoFocus
+                  invalid={invalid}
+                  describedBy={describedBy}
+                />
+                <Field
+                  label="Senha"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={setPassword}
+                  required
+                  invalid={invalid}
+                  describedBy={describedBy}
+                  reveal={{ shown: showPassword, onToggle: () => setShowPassword((v) => !v) }}
+                />
+
+                {error && <ErrorBox id={errorId} message={error.message} />}
+
+                <button type="submit" aria-disabled={busy || undefined} className="btn btn-primary ns-login-submit" style={submitStyle}>
+                  {busy ? 'Entrando…' : 'Entrar'}
+                </button>
+              </form>
+
+              <p style={{ margin: '16px 0 0', fontSize: 14, lineHeight: '22px' }}>
+                <a href={`/login/esqueci${email ? `?email=${encodeURIComponent(email)}` : ''}`} style={{ color: 'var(--accent)' }}>
+                  Esqueci minha senha
+                </a>
+              </p>
+              <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: '22px', color: 'var(--fg4)' }}>
+                Sem acesso? Peça ao administrador do time.
+              </p>
+            </>
+          )}
+
+          {step.kind === 'totp' && (
+            <>
+              <h1 style={titleStyle}>Verificação em duas etapas</h1>
+              <p style={subStyle}>
+                {useRecovery
+                  ? 'Digite um dos seus códigos de recuperação (ex.: abcd-efgh). Cada código vale uma vez.'
+                  : 'Abra o app autenticador e digite o código de 6 dígitos do NorthScale Dashboard.'}
+              </p>
+              <form onSubmit={onSubmitCode} style={{ display: 'grid', gap: 16 }}>
+                <Field
+                  label={useRecovery ? 'Código de recuperação' : 'Código do app'}
+                  name="code"
+                  type="text"
+                  autoComplete="one-time-code"
+                  inputMode={useRecovery ? 'text' : 'numeric'}
+                  value={code}
+                  onChange={setCode}
+                  required
+                  autoFocus
+                  invalid={invalid}
+                  describedBy={describedBy}
+                />
+                {error && <ErrorBox id={errorId} message={error.message} />}
+                <button type="submit" aria-disabled={busy || undefined} className="btn btn-primary ns-login-submit" style={submitStyle}>
+                  {busy ? 'Confirmando…' : 'Confirmar'}
+                </button>
+              </form>
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', margin: '16px 0 0', fontSize: 14, lineHeight: '22px' }}>
+                <button type="button" className="ns-login-link" onClick={() => { setUseRecovery((v) => !v); setCode(''); setError(null); }}>
+                  {useRecovery ? 'Usar o código do app' : 'Perdi o celular — usar código de recuperação'}
+                </button>
+                <button type="button" className="ns-login-link" onClick={() => { setStep({ kind: 'credentials' }); setCode(''); setError(null); }}>
+                  Voltar
+                </button>
               </div>
-            )}
+            </>
+          )}
 
-            <button
-              type="submit"
-              aria-disabled={busy || undefined}
-              className="btn btn-primary ns-login-submit"
-              style={{
-                width: '100%',
-                height: 44,
-                padding: '0 22px',
-                fontFamily: 'var(--f-body)',
-                fontSize: 14,
-                fontWeight: 500,
-                borderRadius: 'var(--r-md)',
-                cursor: 'pointer',
-              }}
-            >
-              {busy ? 'Entrando…' : 'Entrar'}
-            </button>
-          </form>
+          {step.kind === 'enroll' && (
+            <>
+              <h1 style={titleStyle}>Ative o app autenticador</h1>
+              <p style={subStyle}>
+                Obrigatório para entrar no dashboard. Leva um minuto e só é feito uma vez.
+              </p>
+              <ol style={{ margin: '0 0 16px', paddingLeft: 20, display: 'grid', gap: 8, fontSize: 14, lineHeight: '22px', color: 'var(--fg2)' }}>
+                <li>Instale um app autenticador no celular: Google Authenticator, Microsoft Authenticator ou 1Password.</li>
+                <li>No app, toque em adicionar e leia o QR code abaixo.</li>
+                <li>Digite o código de 6 dígitos que aparecer.</li>
+              </ol>
+              <div
+                aria-label="QR code para cadastrar o app autenticador"
+                role="img"
+                style={{ width: 196, height: 196, margin: '0 auto 12px', padding: 8, background: '#FFFFFF', borderRadius: 'var(--r-md)', border: '1px solid var(--border)' }}
+                // SVG gerado pelo nosso servidor (biblioteca qrcode), não por terceiros.
+                dangerouslySetInnerHTML={{ __html: step.qrSvg }}
+              />
+              <details style={{ margin: '0 0 16px', fontSize: 13, lineHeight: '20px', color: 'var(--fg3)' }}>
+                <summary style={{ cursor: 'pointer', color: 'var(--accent)' }}>Não consegue ler o QR? Digite a chave</summary>
+                <p style={{ margin: '8px 0 0' }}>
+                  No app, escolha &quot;inserir chave&quot; e use:
+                </p>
+                <code style={{ display: 'block', marginTop: 6, padding: '8px 10px', borderRadius: 'var(--r-sm)', background: 'var(--bg)', border: '1px solid var(--border)', fontFamily: 'var(--f-mono)', fontSize: 13, letterSpacing: '0.04em', overflowWrap: 'anywhere', userSelect: 'all' }}>
+                  {step.secret.replace(/(.{4})/g, '$1 ').trim()}
+                </code>
+              </details>
+              <form onSubmit={onSubmitCode} style={{ display: 'grid', gap: 16 }}>
+                <Field
+                  label="Código do app"
+                  name="code"
+                  type="text"
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  value={code}
+                  onChange={setCode}
+                  required
+                  autoFocus
+                  invalid={invalid}
+                  describedBy={describedBy}
+                />
+                {error && <ErrorBox id={errorId} message={error.message} />}
+                <button type="submit" aria-disabled={busy || undefined} className="btn btn-primary ns-login-submit" style={submitStyle}>
+                  {busy ? 'Ativando…' : 'Ativar e entrar'}
+                </button>
+              </form>
+            </>
+          )}
 
-          <p style={{ margin: '24px 0 0', fontSize: 14, lineHeight: '22px', color: 'var(--fg4)' }}>
-            Sem acesso? Peça ao administrador do time.
-          </p>
+          {step.kind === 'recovery' && (
+            <RecoveryCodes codes={step.codes} onDone={goToApp} />
+          )}
         </div>
       </main>
+    </>
+  );
+}
+
+const titleStyle: CSSProperties = {
+  margin: 0,
+  fontFamily: 'var(--f-display)',
+  fontSize: 28,
+  lineHeight: '36px',
+  fontWeight: 700,
+  letterSpacing: '-0.01em',
+  fontVariationSettings: 'normal',
+  color: 'var(--fg1)',
+};
+const subStyle: CSSProperties = { margin: '8px 0 24px', fontSize: 14, lineHeight: '22px', color: 'var(--fg4)' };
+const submitStyle: CSSProperties = {
+  width: '100%',
+  height: 44,
+  padding: '0 22px',
+  fontFamily: 'var(--f-body)',
+  fontSize: 14,
+  fontWeight: 500,
+  borderRadius: 'var(--r-md)',
+  cursor: 'pointer',
+};
+const noticeStyle: CSSProperties = {
+  margin: '0 0 16px',
+  fontSize: 14,
+  lineHeight: '22px',
+  color: 'var(--fg2)',
+  background: 'var(--bg-hover)',
+  padding: '8px 12px',
+  borderRadius: 'var(--r-md)',
+};
+
+function ErrorBox({ id, message }: { id: string; message: string }) {
+  return (
+    <div
+      id={id}
+      role="alert"
+      style={{
+        fontSize: 14,
+        lineHeight: '22px',
+        color: 'var(--danger)',
+        background: 'var(--danger-bg)',
+        padding: '8px 12px',
+        borderRadius: 'var(--r-md)',
+      }}
+    >
+      {message}
+    </div>
+  );
+}
+
+/** Códigos de recuperação: aparecem UMA vez, logo após ativar o app. */
+function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <h1 style={titleStyle}>Guarde seus códigos de recuperação</h1>
+      <p style={subStyle}>
+        Se perder o celular, cada código abaixo entra uma vez no lugar do app. Eles não aparecem de novo —
+        guarde num lugar seguro (gerenciador de senhas, por exemplo).
+      </p>
+      <ul
+        aria-label="Códigos de recuperação"
+        style={{
+          listStyle: 'none', margin: '0 0 12px', padding: 12, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8,
+          background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)',
+          fontFamily: 'var(--f-mono)', fontSize: 14, lineHeight: '22px', color: 'var(--fg1)',
+        }}
+      >
+        {codes.map((c) => <li key={c}>{c}</li>)}
+      </ul>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        style={{ width: '100%', height: 40, marginBottom: 16 }}
+        onClick={() => {
+          navigator.clipboard?.writeText(codes.join('\n')).then(() => setCopied(true)).catch(() => {});
+        }}
+      >
+        {copied ? 'Copiados ✓' : 'Copiar os códigos'}
+      </button>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, lineHeight: '22px', color: 'var(--fg2)', marginBottom: 16, cursor: 'pointer' }}>
+        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} style={{ marginTop: 4, width: 16, height: 16 }} />
+        Guardei os códigos num lugar seguro
+      </label>
+      <button
+        type="button"
+        aria-disabled={!saved || undefined}
+        className="btn btn-primary ns-login-submit"
+        style={{ ...submitStyle, opacity: saved ? 1 : 0.6 }}
+        onClick={() => { if (saved) onDone(); }}
+      >
+        Entrar no dashboard
+      </button>
     </>
   );
 }
@@ -282,9 +516,11 @@ function Field({
   invalid,
   describedBy,
   reveal,
+  inputMode,
 }: {
   label: string;
   name: string;
+  inputMode?: 'text' | 'numeric' | 'email';
   type: 'email' | 'password' | 'text';
   autoComplete: string;
   value: string;
@@ -318,6 +554,7 @@ function Field({
           required={required}
           autoFocus={autoFocus}
           autoComplete={autoComplete}
+          inputMode={inputMode}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}

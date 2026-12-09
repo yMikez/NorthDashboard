@@ -417,6 +417,31 @@ async function adminDeleteUser(id) {
   return data;
 }
 
+/* -------- Acesso: convites, 2FA, sessões, auditoria, e-mail -------- */
+
+async function adminJson(url, init) {
+  const res = await fetch(url, { headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, ...init });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || `${res.status}`); e.data = data; throw e; }
+  return data;
+}
+// Convite pendente → reenvia; conta com senha → link de redefinição.
+function adminSendAccessLink(id) { return adminJson(`/api/admin/users/${encodeURIComponent(id)}/access-link`, { method: 'POST', body: '{}' }); }
+function adminResetUser2fa(id) { return adminJson(`/api/admin/users/${encodeURIComponent(id)}/reset-2fa`, { method: 'POST', body: '{}' }); }
+function adminUserSessions(id) { return adminJson(`/api/admin/users/${encodeURIComponent(id)}/sessions`); }
+function adminRevokeUserSessions(id) { return adminJson(`/api/admin/users/${encodeURIComponent(id)}/sessions`, { method: 'DELETE' }); }
+function adminAuthAudit(opts = {}) {
+  const q = new URLSearchParams();
+  if (opts.userId) q.set('userId', opts.userId);
+  if (opts.action) q.set('action', opts.action);
+  if (opts.page) q.set('page', String(opts.page));
+  if (opts.pageSize) q.set('pageSize', String(opts.pageSize));
+  const qs = q.toString();
+  return adminJson('/api/admin/auth-audit' + (qs ? `?${qs}` : ''));
+}
+function adminMailStatus() { return adminJson('/api/admin/mail-test'); }
+function adminMailTest() { return adminJson('/api/admin/mail-test', { method: 'POST', body: '{}' }); }
+
 /* -------- AI Chat -------- */
 
 async function aiListConversations() {
@@ -1052,6 +1077,13 @@ window.NSApi = _wrapMutations({
   adminPatchUser,
   adminResetUserPassword,
   adminDeleteUser,
+  adminSendAccessLink,
+  adminResetUser2fa,
+  adminUserSessions,
+  adminRevokeUserSessions,
+  adminAuthAudit,
+  adminMailStatus,
+  adminMailTest,
   aiListConversations,
   aiGetConversation,
   aiDeleteConversation,

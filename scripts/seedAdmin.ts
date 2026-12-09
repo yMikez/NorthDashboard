@@ -42,7 +42,7 @@ async function main() {
 
   const passwordHash = await hashPassword(password);
   const allTabs = AVAILABLE_TABS.map((t) => t.id);
-  await db.user.create({
+  const created = await db.user.create({
     data: {
       email,
       passwordHash,
@@ -50,7 +50,12 @@ async function main() {
       allowedTabs: allTabs,
       active: true,
     },
+    select: { id: true },
   });
+  // Origem visível na auditoria (Usuários → "sem registro" + este evento).
+  await db.authAuditLog.create({
+    data: { action: 'user.created', targetId: created.id, targetEmail: email, details: { via: 'seedAdmin (ADMIN_SEED_EMAIL no boot)', role: 'ADMIN' } },
+  }).catch(() => {});
   console.log(`[seedAdmin] criado ${email} (ADMIN, ${allTabs.length} abas).`);
 }
 

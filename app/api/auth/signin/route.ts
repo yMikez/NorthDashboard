@@ -1,66 +1,31 @@
-// POST /api/auth/signin
-// Body: { email, password }
-// On success: 200 with Set-Cookie ns_session, returns { user }.
-// On failure: 401 (não diferencia "email não existe" de "senha errada"
-// pra não vazar enumeração de usuários).
+// POST /api/auth/signin — 1ª etapa do login: { email, password }.
+// Senha certa NÃO cria sessão: devolve o desafio do 2FA (obrigatório):
+//   { step: 'totp', challenge }                     → código do app
+//   { step: 'enroll', challenge, secret, otpauthUrl, qrSvg } → cadastrar o app
+// A 2ª etapa é POST /api/auth/2fa. Fluxo em lib/auth/loginFlow.ts.
+// Erros: 401 (e-mail ou senha — não diz qual), 429 (muitas tentativas).
 
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { verifyPassword } from '@/lib/auth/password';
-import { createSession, buildCookieHeader } from '@/lib/auth/session';
+import { startSignin } from '@/lib/auth/loginFlow';
 import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-interface Body {
-  email?: unknown;
-  password?: unknown;
-}
-
 export async function POST(req: Request) {
-  let body: Body;
+  let body: { email?: unknown; password?: unknown };
   try {
-    body = (await req.json()) as Body;
+    body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: 'invalid body' }, { status: 400 });
   }
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const password = typeof body.password === 'string' ? body.password : '';
-  if (!email || !password) {
-    return NextResponse.json({ error: 'invalid credentials' }, { status: 401 });
+  try {
+    const r = await startSignin(req, body);
+    if (r.kind === 'fail') return NextResponse.json({ error: r.error, code: r.code }, { status: r.status });
+    if (r.kind === 'totp') return NextResponse.json({ step: 'totp', challenge: r.challenge });
+    return NextResponse.json({ step: 'enroll', challenge: r.challenge, secret: r.secret, otpauthUrl: r.otpauthUrl, qrSvg: r.qrSvg });
+  } catch (err) {
+    logger.error({ err }, 'auth.signin failed');
+    return NextResponse.json({ error: 'Não foi possível entrar agora. Tente de novo.' }, { status: 500 });
   }
-
-  const user = await db.user.findUnique({
-    where: { email },
-    select: { id: true, email: true, name: true, role: true, allowedTabs: true, passwordHash: true, active: true },
-  });
-  if (!user || !user.active) {
-    return NextResponse.json({ error: 'invalid credentials' }, { status: 401 });
-  }
-  const match = await verifyPassword(password, user.passwordHash);
-  if (!match) {
-    return NextResponse.json({ error: 'invalid credentials' }, { status: 401 });
-  }
-
-  const ipAddress =
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    req.headers.get('x-real-ip') ||
-    null;
-  const userAgent = req.headers.get('user-agent') || null;
-  const session = await createSession(user.id, { ipAddress, userAgent });
-  await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  logger.info({ userId: user.id, email: user.email }, 'auth.signin');
-
-  const res = NextResponse.json({
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      allowedTabs: user.allowedTabs,
-    },
-  });
-  res.headers.set('Set-Cookie', buildCookieHeader(session.id, session.expiresAt));
-  return res;
 }

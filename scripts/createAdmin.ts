@@ -36,18 +36,36 @@ async function main() {
         allowedTabs: allTabs,
         passwordHash,
         active: true,
+        // Recuperação de emergência: destrava e zera o app autenticador (no
+        // próximo login a pessoa cadastra de novo) — sessões caem.
+        failedLoginCount: 0,
+        lockedUntil: null,
+        totpSecret: null,
+        totpEnabledAt: null,
+        totpLastCounter: null,
+        recoveryCodes: [],
+        passwordChangedAt: new Date(),
       },
     });
-    console.log(`[createAdmin] usuário existente atualizado: ${normalized} → ADMIN, senha resetada.`);
+    await db.session.deleteMany({ where: { userId: existing.id } });
+    await db.authAuditLog.create({
+      data: { action: 'user.password.reset_by_admin', targetId: existing.id, targetEmail: normalized, details: { via: 'scripts/createAdmin.ts', reset2fa: true } },
+    });
+    console.log(`[createAdmin] usuário existente atualizado: ${normalized} → ADMIN, senha resetada, 2FA zerado.`);
   } else {
-    await db.user.create({
+    const created = await db.user.create({
       data: {
         email: normalized,
         passwordHash,
         role: 'ADMIN',
         allowedTabs: allTabs,
         active: true,
+        passwordChangedAt: new Date(),
       },
+      select: { id: true },
+    });
+    await db.authAuditLog.create({
+      data: { action: 'user.created', targetId: created.id, targetEmail: normalized, details: { via: 'scripts/createAdmin.ts', role: 'ADMIN' } },
     });
     console.log(`[createAdmin] criado: ${normalized} (ADMIN, todas as ${allTabs.length} tabs).`);
   }

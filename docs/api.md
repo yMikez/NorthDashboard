@@ -56,23 +56,33 @@ Sem chave configurada no servidor → `503`. Chave errada → `401`.
 ### 2.3 Sessão de usuário (para ler as abas)
 
 Os endpoints `/api/metrics/*` alimentam a interface e exigem sessão, com permissão por aba.
-Crie um usuário dedicado só com as abas necessárias e faça login por API:
+Para integração, prefira a **chave de parceiro** (2.4): o login de usuário tem **2FA obrigatório
+desde 2026-12-09** (app autenticador; ver `docs/specs/login-2fa-convites.md`).
+
+Se precisar mesmo de sessão, crie um usuário dedicado só com as abas necessárias, faça o primeiro
+login pelo navegador (cadastra o app e mostra a chave TOTP em "Não consegue ler o QR? Digite a
+chave") e guarde essa chave junto da senha. O login por API passa a ter duas etapas:
 
 ```bash
-# 1) login — guarda o cookie
-curl -s -c cookies.txt -X POST \
-  -H "Content-Type: application/json" \
+# 1) senha → desafio do 2FA (não cria sessão)
+CHALLENGE=$(curl -s -X POST -H "Content-Type: application/json" \
   -d '{"email":"integracao@exemplo.com","password":"…"}' \
-  https://dash.thenorthscales.com/api/auth/signin
+  https://dash.thenorthscales.com/api/auth/signin | jq -r .challenge)
 
-# 2) usa o cookie nas chamadas seguintes
+# 2) código do app (aqui gerado pela chave TOTP) → sessão no cookie
+curl -s -c cookies.txt -X POST -H "Content-Type: application/json" \
+  -d "{\"challenge\":\"$CHALLENGE\",\"code\":\"$(oathtool --totp -b "$CHAVE_TOTP")\"}" \
+  https://dash.thenorthscales.com/api/auth/2fa
+
+# 3) usa o cookie nas chamadas seguintes
 curl -s -b cookies.txt \
   "https://dash.thenorthscales.com/api/metrics/overview?start_date=2026-09-01T03:00:00.000Z&end_date=2026-10-01T02:59:59.999Z"
 ```
 
 O cookie `ns_session` é `HttpOnly` e vale **20 dias**, renovando a cada uso. Faça login de
 novo quando receber `401`. Sem permissão na aba → `403 {"error":"forbidden","tab":"…"}`.
-`GET /api/me` devolve o usuário da sessão — bom para testar se o cookie ainda vale.
+`GET /api/me` devolve o usuário da sessão — bom para testar se o cookie ainda vale. O mesmo
+código TOTP não é aceito duas vezes, e 5 senhas erradas seguidas travam a conta por 15 min.
 
 ### 2.4 Chave de parceiro (X-Api-Key)
 

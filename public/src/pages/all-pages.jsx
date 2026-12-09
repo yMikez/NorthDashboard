@@ -4260,7 +4260,7 @@ function UsersPage({ currentUser }) {
           <span className="sub">
             {/* total do servidor (paginação no servidor), não só a página atual */}
             {fmtInt(state.pagination ? state.pagination.total : state.users.length)} {(state.pagination ? state.pagination.total : state.users.length) === 1 ? 'usuário' : 'usuários'}
-            {' · '}admin vê tudo, member vê só as abas marcadas
+            {' · '}admin vê tudo, member vê só as abas marcadas · login com app autenticador obrigatório
           </span>
         </div>
         <div className="page-head-actions">
@@ -4282,13 +4282,15 @@ function UsersPage({ currentUser }) {
                 <th>Usuário</th>
                 <th>Papel</th>
                 <th>Acesso</th>
+                <th>Criado por</th>
+                <th>2FA</th>
                 <th>Último login</th>
                 <th>Status</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {state.status === 'loading' && <SkelTableRows rows={6} cols={6}/>}
+              {state.status === 'loading' && <SkelTableRows rows={6} cols={8}/>}
               {state.status === 'ready' && state.users.map((u) => {
                 const isSelf = currentUser && u.id === currentUser.id;
                 const display = u.name || u.email;
@@ -4333,8 +4335,21 @@ function UsersPage({ currentUser }) {
                         </span>
                       )}
                     </td>
+                    <td style={{ fontSize: 12, color: 'var(--fg2)' }}>
+                      <UserOriginCell u={u}/>
+                    </td>
+                    <td>
+                      {u.invitePending ? (
+                        <span style={{ fontSize: 11, color: 'var(--fg5)' }}>—</span>
+                      ) : u.totpEnabledAt ? (
+                        <span className="badge" title={`Ativo desde ${fmtTaukWhen(u.totpEnabledAt)}`} style={{ color: 'var(--success)', borderColor: 'color-mix(in oklab, var(--success) 35%, transparent)' }}>Ativo</span>
+                      ) : (
+                        <span className="badge" title="Cadastra o app no próximo login" style={{ color: 'var(--warning)', borderColor: 'color-mix(in oklab, var(--warning) 35%, transparent)' }}>Pendente</span>
+                      )}
+                    </td>
                     <td className="cell-mono" style={{ color: 'var(--fg4)', fontSize: 11 }}>
                       {u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '—'}
+                      {u.lastLoginIp && <div style={{ fontSize: 10, color: 'var(--fg5)' }}>{u.lastLoginIp}</div>}
                     </td>
                     <td>
                       <span className="badge" style={{
@@ -4344,6 +4359,8 @@ function UsersPage({ currentUser }) {
                       }}>
                         {u.active ? 'Ativo' : 'Inativo'}
                       </span>
+                      {u.invitePending && <span className="badge" style={{ marginLeft: 4, color: 'var(--accent)', borderColor: 'var(--accent)' }}>Convite pendente</span>}
+                      {u.lockedUntil && <span className="badge" title={`Travado até ${fmtTaukWhen(u.lockedUntil)} por senhas erradas`} style={{ marginLeft: 4, color: 'var(--danger)', borderColor: 'color-mix(in oklab, var(--danger) 35%, transparent)' }}>Travado</span>}
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <button className="btn btn-ghost" onClick={() => setEditing(u)}>
@@ -4368,6 +4385,9 @@ function UsersPage({ currentUser }) {
           />
         )}
       </div>
+
+      <UsersAuditPanel refreshKey={bumpRefresh}/>
+      <UsersMailPanel/>
 
       {creating && (
         <UserFormDrawer
@@ -4423,6 +4443,10 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [showResetField, setShowResetField] = useState(false);
+  // Criação: convite por e-mail (a pessoa define a senha) ou senha definida aqui.
+  const [accessMode, setAccessMode] = useState('invite');
+  // Convite criado mas o e-mail não saiu: mostra o link pra copiar.
+  const [inviteResult, setInviteResult] = useState(null);
 
   function toggleTab(id) {
     setAllowedTabs((prev) => {
@@ -4462,11 +4486,16 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
         region: pfRegion.trim() || null,
       };
       if (isCreate) {
-        await window.NSApi.adminCreateUser({
+        const r = await window.NSApi.adminCreateUser({
           email,
-          password,
+          ...(accessMode === 'invite' ? { invite: true } : { password }),
           ...payload,
         });
+        if (r.invite && !r.invite.mail.sent) {
+          setInviteResult(r.invite);
+          setBusy(false);
+          return;
+        }
       } else {
         await window.NSApi.adminPatchUser(initial.id, {
           ...payload,
@@ -4484,12 +4513,17 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
   }
 
   async function deleteUser() {
-    if (!confirm(`Desativar ${initial.email}? Sessões ativas serão derrubadas. (Pode reativar depois.)`)) return;
+    if (!confirm(`Excluir DE VEZ a conta ${initial.email}?\n\nA conta some do dashboard e as sessões caem. Não dá pra desfazer — a exclusão (quem fez, quando e o que a conta era) fica na auditoria.\n\nSe quiser só bloquear o acesso, desmarque "Conta ativa" e salve.`)) return;
     setBusy(true);
     try {
       await window.NSApi.adminDeleteUser(initial.id);
       onSaved();
     } catch (err) {
+      if (err.data && err.data.deactivated) {
+        alert(err.message);
+        onSaved();
+        return;
+      }
       setError(err.message || 'erro');
       setBusy(false);
     }
@@ -4534,6 +4568,21 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
           <UserField label="Nome (opcional)" value={name} onChange={setName} type="text"/>
 
           {isCreate && (
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span style={{ fontFamily: 'var(--f-mono)', fontSize: 10, color: 'var(--fg4)' }}>Como a pessoa recebe o acesso</span>
+              <div className="seg" style={{ width: 'fit-content' }}>
+                <button className={accessMode === 'invite' ? 'is-active' : ''} onClick={() => setAccessMode('invite')}>Convite por e-mail</button>
+                <button className={accessMode === 'password' ? 'is-active' : ''} onClick={() => setAccessMode('password')}>Definir senha agora</button>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--fg5)', fontFamily: 'var(--f-mono)', lineHeight: 1.5 }}>
+                {accessMode === 'invite'
+                  ? 'A pessoa recebe um link (vale 7 dias) e cria a própria senha. Ninguém além dela conhece a senha.'
+                  : 'Você define a senha e passa pra pessoa por um canal seguro.'}
+                {' '}No primeiro login ela cadastra o app autenticador (obrigatório).
+              </div>
+            </div>
+          )}
+          {isCreate && accessMode === 'password' && (
             <div style={{ display: 'grid', gap: 6 }}>
               <UserField label="Senha (mín. 10 caracteres)" value={password} onChange={setPassword} type="text"/>
               <button
@@ -4679,6 +4728,8 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
             </div>
           )}
 
+          {!isCreate && <UserAccessSection user={initial} isSelf={isSelf} onChanged={onSaved}/>}
+
           {!isCreate && (
             <div style={{ display: 'grid', gap: 6, paddingTop: 6, borderTop: '1px solid var(--border-soft)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -4721,6 +4772,10 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
             </div>
           )}
 
+          {inviteResult && (
+            <AccessLinkNotice result={inviteResult} email={email} onDone={onSaved}/>
+          )}
+
           {error && (
             <div style={{ fontSize: 12, color: 'var(--danger)', background: 'var(--danger-bg)',
                           border: '1px solid color-mix(in srgb, var(--danger) 25%, transparent)', padding: '8px 10px', borderRadius: 6,
@@ -4733,24 +4788,24 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
             <button
               className="btn btn-primary"
               onClick={save}
-              disabled={busy || (isCreate && (!email || !password))}
+              disabled={busy || !!inviteResult || (isCreate && (!email || (accessMode === 'password' && !password)))}
               style={{ flex: 1 }}
             >
-              {busy ? 'Salvando...' : (isCreate ? 'Criar usuário' : 'Salvar alterações')}
+              {busy ? 'Salvando...' : (isCreate ? (accessMode === 'invite' ? 'Criar e enviar convite' : 'Criar usuário') : 'Salvar alterações')}
             </button>
             {!isCreate && !isSelf && (
               <button
                 onClick={deleteUser}
-                disabled={busy || !initial.active}
+                disabled={busy}
                 style={{
                   padding: '8px 12px', fontFamily: 'var(--f-mono)', fontSize: 11,
                   color: 'var(--danger)', background: 'var(--danger-bg)',
                   border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)', borderRadius: 6,
                   cursor: busy ? 'not-allowed' : 'pointer',
                 }}
-                title={!initial.active ? 'já está inativo' : 'desativa + derruba sessões'}
+                title="exclui a conta de vez (fica registrado na auditoria)"
               >
-                <Icon name="trash" size={11}/> Desativar
+                <Icon name="trash" size={11}/> Excluir
               </button>
             )}
           </div>
@@ -4758,6 +4813,338 @@ function UserFormDrawer({ mode, initial, isSelf, onClose, onSaved }) {
       </div>
     </div>
   ), document.body);
+}
+
+// ── Acesso: origem da conta, 2FA, convite, sessões e auditoria ─────────
+// (docs/specs/login-2fa-convites.md)
+
+/** "Criado por": admin que criou (ou excluído), ou sem registro (seed do
+ *  servidor, script ou conta anterior ao registro de autoria). */
+function UserOriginCell({ u }) {
+  const when = u.createdAt ? new Date(u.createdAt).toLocaleDateString('pt-BR') : '';
+  if (u.createdBy && !u.createdBy.deleted) {
+    return (
+      <span title={u.createdBy.email || ''}>
+        {u.createdBy.name || u.createdBy.email}
+        <div style={{ fontSize: 10, color: 'var(--fg5)', fontFamily: 'var(--f-mono)' }}>{when}{u.invitedAt ? ' · convite' : ''}</div>
+      </span>
+    );
+  }
+  if (u.createdBy && u.createdBy.deleted) {
+    return (
+      <span title="O admin que criou esta conta já foi excluído">
+        admin excluído{u.createdBy.email ? ` (${u.createdBy.email})` : ''}
+        <div style={{ fontSize: 10, color: 'var(--fg5)', fontFamily: 'var(--f-mono)' }}>{when}</div>
+      </span>
+    );
+  }
+  return (
+    <span title="Sem autor registrado: criada pelo seed do servidor (ADMIN_SEED_EMAIL), por script no servidor ou antes de o dash guardar quem cria cada conta" style={{ color: 'var(--warning)' }}>
+      sem registro
+      <div style={{ fontSize: 10, color: 'var(--fg5)', fontFamily: 'var(--f-mono)' }}>{when}</div>
+    </span>
+  );
+}
+
+const AUTH_ACTION_LABEL = {
+  'auth.login.ok': 'Entrou',
+  'auth.login.fail': 'Login recusado',
+  'auth.login.locked': 'Conta travada (senhas erradas)',
+  'auth.logout': 'Saiu',
+  'auth.2fa.ok': '2FA confirmado',
+  'auth.2fa.fail': 'Código 2FA errado',
+  'auth.2fa.enrolled': 'Cadastrou o app autenticador',
+  'auth.2fa.recovery_used': 'Usou código de recuperação',
+  'auth.password.forgot': 'Pediu link de nova senha',
+  'auth.password.set': 'Definiu a senha pelo link',
+  'user.created': 'Criou a conta (com senha)',
+  'user.invited': 'Criou a conta por convite',
+  'user.invite.resent': 'Reenviou o convite',
+  'user.updated': 'Editou a conta',
+  'user.deactivated': 'Desativou a conta',
+  'user.reactivated': 'Reativou a conta',
+  'user.deleted': 'Excluiu a conta',
+  'user.password.reset_by_admin': 'Admin trocou a senha',
+  'user.2fa.reset_by_admin': 'Admin zerou o 2FA',
+  'user.sessions.revoked': 'Encerrou as sessões',
+};
+
+const AUTH_FAIL_REASON = {
+  unknown_email: 'e-mail sem conta',
+  bad_password: 'senha errada',
+  locked: 'conta travada',
+  inactive: 'conta desativada',
+  no_password_yet: 'convite ainda não aceito',
+  ip_rate_limited: 'muitas tentativas do IP',
+  bad_code: 'código errado',
+  reused_code: 'código já usado',
+  bad_recovery_code: 'código de recuperação errado',
+};
+
+function fmtAuditDetails(ev) {
+  const d = ev.details || {};
+  if (ev.action === 'auth.login.fail' || ev.action === 'auth.2fa.fail') return AUTH_FAIL_REASON[d.reason] || d.reason || '';
+  if (ev.action === 'auth.login.ok') return d.method === 'enroll' ? 'cadastrou o app' : d.method === 'recovery' ? 'com código de recuperação' : 'com o app';
+  if (ev.action === 'auth.login.locked') return d.until ? `até ${fmtTaukWhen(d.until)}` : '';
+  if (ev.action === 'auth.2fa.recovery_used') return `restam ${d.remaining ?? '?'}`;
+  if (ev.action === 'user.updated') {
+    const parts = [];
+    if (d.role) parts.push(`papel ${d.role.from} → ${d.role.to}`);
+    if (d.allowedTabs) parts.push(`abas +${(d.allowedTabs.added || []).length} −${(d.allowedTabs.removed || []).length}`);
+    if (d.name) parts.push('nome');
+    if (d.portfolioRole || d.portfolioParentId || d.region) parts.push('carteira');
+    return parts.join(' · ');
+  }
+  if (ev.action === 'user.created' || ev.action === 'user.invited') return d.role || '';
+  if (ev.action === 'user.deleted') return [d.role, d.name, d.lastLoginAt ? `último login ${fmtTaukWhen(d.lastLoginAt)}` : 'nunca entrou'].filter(Boolean).join(' · ');
+  if (ev.action === 'user.sessions.revoked') return `${d.count ?? 0} sessões`;
+  if (ev.action === 'auth.password.forgot' || ev.action === 'user.invite.resent') return d.sent === false ? 'e-mail não saiu' : d.found === false ? 'e-mail sem conta' : '';
+  if (ev.action === 'auth.password.set') return d.via === 'invite' ? 'convite aceito' : 'redefinição';
+  return '';
+}
+
+const UA_FILTERS = [['', 'Tudo'], ['auth.login', 'Logins'], ['auth.login.fail', 'Recusados'], ['user.', 'Contas'], ['auth.2fa', '2FA']];
+
+function AuditRows({ events }) {
+  return events.map((ev) => (
+    <tr key={ev.id}>
+      <td className="cell-mono" style={{ fontSize: 11, color: 'var(--fg4)', whiteSpace: 'nowrap' }}>{fmtTaukWhen(ev.at)}</td>
+      <td style={{ fontSize: 12, color: ev.action.includes('fail') || ev.action.includes('locked') || ev.action === 'user.deleted' ? 'var(--danger)' : 'var(--fg1)' }}>
+        {AUTH_ACTION_LABEL[ev.action] || ev.action}
+      </td>
+      <td style={{ fontSize: 12, color: 'var(--fg2)' }}>{ev.actorEmail && ev.actorEmail !== ev.targetEmail ? ev.actorEmail : '—'}</td>
+      <td style={{ fontSize: 12, color: 'var(--fg2)' }}>{ev.targetEmail || '—'}</td>
+      <td className="cell-mono" style={{ fontSize: 11, color: 'var(--fg4)' }}>{ev.ip || '—'}</td>
+      <td style={{ fontSize: 11, color: 'var(--fg4)' }}>{fmtAuditDetails(ev)}</td>
+    </tr>
+  ));
+}
+
+function UsersAuditPanel({ refreshKey }) {
+  const [filter, setFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [state, setState] = useState({ status: 'loading', events: [], pagination: null, error: null });
+  useEffect(() => {
+    let cancelled = false;
+    setState((s) => ({ ...s, status: 'loading' }));
+    window.NSApi.adminAuthAudit({ action: filter || undefined, page, pageSize })
+      .then((d) => { if (!cancelled) setState({ status: 'ready', events: d.events || [], pagination: d.pagination, error: null }); })
+      .catch((e) => { if (!cancelled) setState({ status: 'error', events: [], pagination: null, error: e.message }); });
+    return () => { cancelled = true; };
+  }, [filter, page, pageSize, refreshKey]);
+  return (
+    <div className="panel" style={{ marginTop: 12 }}>
+      <div className="panel-head">
+        <div className="panel-title">
+          <span className="panel-eyebrow">Auditoria de acesso</span>
+          <div className="panel-sub">Logins (aceitos e recusados, com IP), 2FA, criação, convite, edição e exclusão de contas — quem fez e quando.</div>
+        </div>
+        <div className="seg" style={{ flexWrap: 'wrap' }}>
+          {UA_FILTERS.map(([k, l]) => (
+            <button key={k || 'all'} className={filter === k ? 'is-active' : ''} onClick={() => { setFilter(k); setPage(1); }}>{l}</button>
+          ))}
+        </div>
+      </div>
+      {state.status === 'error' && <div style={{ color: 'var(--danger)', fontSize: 12 }}>Erro: {state.error}</div>}
+      <div className="tbl-wrap" style={{ margin: 0 }}>
+        <table className="tbl">
+          <thead><tr><th>Quando</th><th>O quê</th><th>Quem fez</th><th>Conta</th><th>IP</th><th>Detalhe</th></tr></thead>
+          <tbody>
+            {state.status === 'loading' && <SkelTableRows rows={5} cols={6}/>}
+            {state.status === 'ready' && state.events.length === 0 && (
+              <tr><td colSpan={6} style={{ fontSize: 12, color: 'var(--fg4)' }}>Nenhum evento registrado ainda — a auditoria começa a contar a partir desta versão.</td></tr>
+            )}
+            {state.status === 'ready' && <AuditRows events={state.events}/>}
+          </tbody>
+        </table>
+      </div>
+      {state.pagination && (
+        <Pager page={state.pagination.page} pageSize={state.pagination.pageSize} total={state.pagination.total} hasMore={state.pagination.hasMore}
+          onPageChange={setPage} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} label="eventos"/>
+      )}
+    </div>
+  );
+}
+
+/** Resultado de convite/link de senha: enviado, ou o link pra copiar. */
+function AccessLinkNotice({ result, email, onDone }) {
+  const [copied, setCopied] = useState(false);
+  const sent = result.mail && result.mail.sent;
+  const what = result.kind === 'invite' ? 'convite' : 'link de nova senha';
+  return (
+    <div role="status" style={{ display: 'grid', gap: 8, padding: '10px 12px', borderRadius: 6, fontSize: 12,
+      background: sent ? 'color-mix(in oklab, var(--success) 10%, transparent)' : 'var(--warning-bg)',
+      border: `1px solid color-mix(in srgb, ${sent ? 'var(--success)' : 'var(--warning)'} 30%, transparent)` }}>
+      {sent ? (
+        <span style={{ color: 'var(--fg1)' }}>✓ {what[0].toUpperCase() + what.slice(1)} enviado para <strong>{email}</strong>.</span>
+      ) : (
+        <>
+          <span style={{ color: 'var(--fg1)' }}>
+            O e-mail não saiu ({result.mail && result.mail.reason === 'not_configured' ? 'o e-mail dos convites não está configurado — veja abaixo da lista de usuários' : `falha no envio: ${(result.mail && result.mail.error) || '?'}`}).
+            {' '}Copie o {what} e mande para <strong>{email}</strong> por um canal privado (vale até {fmtTaukWhen(result.expiresAt)}):
+          </span>
+          <code style={{ display: 'block', padding: '6px 8px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 4, fontFamily: 'var(--f-mono)', fontSize: 11, overflowWrap: 'anywhere', userSelect: 'all' }}>{result.link}</code>
+          <button className="btn btn-ghost" style={{ justifySelf: 'start' }}
+            onClick={() => { try { navigator.clipboard.writeText(result.link); setCopied(true); } catch (_) { /* sem clipboard */ } }}>
+            {copied ? 'Copiado ✓' : 'Copiar link'}
+          </button>
+        </>
+      )}
+      {onDone && <button className="btn btn-primary" style={{ justifySelf: 'start' }} onClick={onDone}>Concluir</button>}
+    </div>
+  );
+}
+
+/** Edição: origem da conta, 2FA, convite/senha por link, sessões e histórico. */
+function UserAccessSection({ user, isSelf, onChanged }) {
+  const [busy, setBusy] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [linkResult, setLinkResult] = useState(null);
+  const [sessions, setSessions] = useState(null);
+  const [events, setEvents] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    window.NSApi.adminUserSessions(user.id).then((d) => { if (!cancelled) setSessions(d.sessions || []); }).catch(() => {});
+    window.NSApi.adminAuthAudit({ userId: user.id, pageSize: 15 }).then((d) => { if (!cancelled) setEvents(d.events || []); }).catch(() => setEvents([]));
+    return () => { cancelled = true; };
+  }, [user.id]);
+
+  async function run(key, fn, confirmText) {
+    if (confirmText && !confirm(confirmText)) return;
+    setBusy(key); setMsg(null);
+    try { await fn(); } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusy(null); }
+  }
+  const sendLink = () => run('link', async () => setLinkResult(await window.NSApi.adminSendAccessLink(user.id)));
+  const reset2fa = () => run('2fa', async () => { await window.NSApi.adminResetUser2fa(user.id); setMsg({ ok: true, text: '2FA zerado — no próximo login a pessoa cadastra o app de novo.' }); },
+    `Zerar o app autenticador de ${user.email}? As sessões dela caem e no próximo login ela cadastra o app de novo. Use quando a pessoa perdeu o celular e os códigos de recuperação.`);
+  const revoke = () => run('sess', async () => { const r = await window.NSApi.adminRevokeUserSessions(user.id); setSessions([]); setMsg({ ok: true, text: `${r.revoked} sessão(ões) encerrada(s).` }); },
+    isSelf ? 'Encerrar TODAS as suas sessões, inclusive esta? Você vai precisar entrar de novo.' : `Encerrar todas as sessões de ${user.email}?`);
+
+  const line = { fontSize: 12, color: 'var(--fg2)', lineHeight: 1.6 };
+  const small = { padding: '4px 10px', fontFamily: 'var(--f-mono)', fontSize: 10, borderRadius: 4, cursor: 'pointer', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--fg2)' };
+  return (
+    <div style={{ display: 'grid', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border-soft)' }}>
+      <span style={{ fontFamily: 'var(--f-mono)', fontSize: 10, color: 'var(--fg4)' }}>Acesso e segurança</span>
+      <div style={line}>
+        Criada {user.createdAt ? `em ${fmtTaukWhen(user.createdAt)}` : ''} por <UserOriginCell u={user}/>
+      </div>
+      <div style={line}>
+        {user.invitePending
+          ? `Convite pendente desde ${fmtTaukWhen(user.invitedAt)} — a pessoa ainda não definiu a senha.`
+          : user.totpEnabledAt
+            ? `App autenticador ativo desde ${fmtTaukWhen(user.totpEnabledAt)}${user.recoveryCodesLeft != null ? ` · ${user.recoveryCodesLeft} códigos de recuperação restantes` : ''}.`
+            : 'App autenticador ainda não cadastrado — será pedido no próximo login.'}
+      </div>
+      <div style={line}>
+        {user.lastLoginAt ? `Último login ${fmtTaukWhen(user.lastLoginAt)}${user.lastLoginIp ? ` · IP ${user.lastLoginIp}` : ''}` : 'Nunca entrou.'}
+        {sessions && ` · ${sessions.length} sessão(ões) aberta(s)`}
+        {user.lockedUntil && <span style={{ color: 'var(--danger)' }}>{` · travada até ${fmtTaukWhen(user.lockedUntil)}`}</span>}
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {user.active && (
+          <button style={small} disabled={busy != null} onClick={sendLink}>
+            {busy === 'link' ? 'enviando…' : user.invitePending ? 'Reenviar convite' : 'Enviar link de nova senha'}
+          </button>
+        )}
+        {user.totpEnabledAt && <button style={small} disabled={busy != null} onClick={reset2fa}>{busy === '2fa' ? 'zerando…' : 'Zerar 2FA'}</button>}
+        <button style={small} disabled={busy != null || (sessions && sessions.length === 0)} onClick={revoke}>{busy === 'sess' ? 'encerrando…' : 'Encerrar sessões'}</button>
+      </div>
+      {linkResult && <AccessLinkNotice result={linkResult} email={user.email}/>}
+      {msg && <div style={{ fontSize: 11, fontFamily: 'var(--f-mono)', color: msg.ok ? 'var(--success)' : 'var(--danger)' }}>{msg.text}</div>}
+      <details>
+        <summary style={{ cursor: 'pointer', fontSize: 11, color: 'var(--accent)', fontFamily: 'var(--f-mono)' }}>Histórico desta conta</summary>
+        {events == null ? (
+          <div style={{ fontSize: 11, color: 'var(--fg4)', padding: '6px 0' }}>carregando…</div>
+        ) : events.length === 0 ? (
+          <div style={{ fontSize: 11, color: 'var(--fg4)', padding: '6px 0' }}>Nada registrado ainda.</div>
+        ) : (
+          <div className="tbl-wrap" style={{ margin: '6px 0 0' }}>
+            <table className="tbl">
+              <thead><tr><th>Quando</th><th>O quê</th><th>Quem fez</th><th>Conta</th><th>IP</th><th>Detalhe</th></tr></thead>
+              <tbody><AuditRows events={events}/></tbody>
+            </table>
+          </div>
+        )}
+      </details>
+    </div>
+  );
+}
+
+/** SMTP dos convites e da redefinição de senha (só admin com sessão grava). */
+function UsersMailPanel() {
+  const [status, setStatus] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [draft, setDraft] = useState({});
+  const [busy, setBusy] = useState(null);
+  const [msg, setMsg] = useState(null);
+  async function reload() {
+    try {
+      const [st, se] = await Promise.all([window.NSApi.adminMailStatus(), window.NSApi.adminListIntegrationSettings()]);
+      setStatus(st); setSettings(se);
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+  }
+  useEffect(() => { reload(); }, []);
+  const current = (k) => settings && settings.settings && settings.settings.find((s) => s.key === k);
+  const envLocked = (k) => !!(settings && settings.envOverrides && settings.envOverrides[k]);
+  const FIELDS = [
+    ['mail.smtpHost', 'Servidor SMTP', 'smtp.seudominio.com', 'text'],
+    ['mail.smtpPort', 'Porta', '465', 'text'],
+    ['mail.smtpSecure', 'SSL direto (true/false)', 'true na 465 · false na 587', 'text'],
+    ['mail.smtpUser', 'Usuário (remetente)', 'acesso@seudominio.com', 'text'],
+    ['mail.smtpPassword', 'Senha', 'senha da caixa / app password', 'password'],
+    ['mail.fromName', 'Nome do remetente', 'NorthScale Dashboard', 'text'],
+  ];
+  async function save(k) {
+    setBusy(k); setMsg(null);
+    try {
+      await window.NSApi.adminSaveIntegrationSetting(k, (draft[k] || '').trim());
+      setDraft((d) => ({ ...d, [k]: '' }));
+      await reload();
+      setMsg({ ok: true, text: 'salvo' });
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusy(null); }
+  }
+  async function test() {
+    setBusy('test'); setMsg(null);
+    try { const r = await window.NSApi.adminMailTest(); setMsg({ ok: true, text: `e-mail de teste enviado para ${r.to}` }); }
+    catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusy(null); }
+  }
+  const inputStyle = { padding: '7px 10px', fontSize: 12, color: 'var(--fg1)', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, fontFamily: 'var(--f-mono)', minWidth: 0 };
+  return (
+    <div className="panel" style={{ marginTop: 12 }}>
+      <details open={status ? !status.configured : false}>
+        <summary style={{ cursor: 'pointer', listStyle: 'none' }}>
+          <span className="panel-eyebrow">E-mail dos convites</span>
+          <span className="panel-sub" style={{ marginLeft: 8 }}>
+            {!status ? 'carregando…' : status.configured ? `configurado · sai como ${status.from}` : 'não configurado — o convite gera um link pra você copiar e mandar à mão'}
+          </span>
+        </summary>
+        <div style={{ display: 'grid', gap: 8, paddingTop: 10 }}>
+          {FIELDS.map(([k, label, ph, type]) => (
+            <div key={k} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 180px) minmax(0, 1fr) auto', gap: 8, alignItems: 'center' }}>
+              <span className="f-label">{label}</span>
+              <input type={type} style={inputStyle} value={draft[k] || ''} onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+                placeholder={envLocked(k) ? 'definido por variável de ambiente' : ((current(k) && current(k).value) || ph)} disabled={envLocked(k)} aria-label={label} autoComplete="off"/>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="btn btn-ghost" disabled={busy != null || !draft[k] || envLocked(k)} onClick={() => save(k)}>Salvar</button>
+                {current(k) && !envLocked(k) && <button className="btn btn-ghost" disabled={busy != null} onClick={() => { setDraft((d) => ({ ...d, [k]: '' })); window.NSApi.adminSaveIntegrationSetting(k, '').then(reload); }}>Limpar</button>}
+              </div>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button className="btn btn-ghost" disabled={busy != null || !(status && status.configured)} onClick={test}>{busy === 'test' ? 'enviando…' : 'Enviar e-mail de teste pra mim'}</button>
+            {msg && <span role="status" style={{ fontFamily: 'var(--f-mono)', fontSize: 11, color: msg.ok ? 'var(--success)' : 'var(--danger)' }}>{msg.text}</span>}
+          </div>
+          <div style={{ fontFamily: 'var(--f-mono)', fontSize: 10, color: 'var(--fg5)', lineHeight: 1.6 }}>
+            Pode ser a mesma caixa SMTP do NorthAffiliates. Variáveis MAIL_HOST, MAIL_PORT, MAIL_SECURE, MAIL_USER, MAIL_PASSWORD e MAIL_FROM_NAME no servidor sobrescrevem estes campos.
+          </div>
+        </div>
+      </details>
+    </div>
+  );
 }
 
 const UF_SELECT = {

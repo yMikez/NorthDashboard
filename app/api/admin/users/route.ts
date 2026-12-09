@@ -1,7 +1,10 @@
 // /api/admin/users
-//   GET  → lista todos os usuários (com lastLoginAt, sem hash)
-//   POST → cria novo usuário { email, name?, password, role, allowedTabs[] }
-// Ambos exigem session de ADMIN.
+//   GET  → lista todos os usuários (sem hash), com a ORIGEM de cada conta
+//          (quem criou e quando, convite pendente, 2FA, último login + IP)
+//   POST → cria usuário { email, name?, role, allowedTabs[], … } com
+//          password (senha definida pelo admin) OU invite: true (a pessoa
+//          recebe o link por e-mail e define a própria senha)
+// Ambos exigem sessão de ADMIN. Tudo vai pra trilha de auditoria.
 
 import { NextResponse } from 'next/server';
 import { Prisma, type UserRole } from '@prisma/client';
@@ -13,6 +16,8 @@ import { parsePortfolioFields } from '@/lib/portfolio/admin';
 import { invalidatePortfolioCache, loadTeam } from '@/lib/portfolio/scope';
 import { parsePagination, paginatedResponse } from '@/lib/pagination';
 import { logger } from '@/lib/logger';
+import { auditAuth } from '@/lib/auth/audit';
+import { invitePending, sendInvite } from '@/lib/auth/accessLinks';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,17 +56,57 @@ export async function GET(req: Request) {
         portfolioRole: true,
         portfolioParentId: true,
         region: true,
+        passwordHash: true,
+        invitedAt: true,
+        inviteAcceptedAt: true,
+        totpEnabledAt: true,
+        lastLoginIp: true,
+        lockedUntil: true,
+        recoveryCodes: true,
       },
       orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
     }),
     db.user.count({ where }),
   ]);
 
-  const mapped = users.map((u) => ({
-    ...u,
-    lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
-    createdAt: u.createdAt.toISOString(),
-  }));
+  // Quem criou cada conta (createdById não tem FK — o criador pode ter sido
+  // excluído; aí sobra o e-mail gravado na auditoria).
+  const creatorIds = [...new Set(users.map((u) => u.createdById).filter((x): x is string => !!x))];
+  const creators = creatorIds.length
+    ? await db.user.findMany({ where: { id: { in: creatorIds } }, select: { id: true, name: true, email: true } })
+    : [];
+  const creatorById = new Map(creators.map((c) => [c.id, c]));
+  const missing = creatorIds.filter((id) => !creatorById.has(id));
+  const deletedCreators = missing.length
+    ? await db.authAuditLog.findMany({
+      where: { action: 'user.deleted', targetId: { in: missing } },
+      select: { targetId: true, targetEmail: true },
+    })
+    : [];
+  const deletedEmail = new Map(deletedCreators.map((d) => [d.targetId!, d.targetEmail]));
+  const now = Date.now();
+
+  const mapped = users.map(({ passwordHash, recoveryCodes, ...u }) => {
+    const creator = u.createdById ? creatorById.get(u.createdById) : null;
+    return {
+      ...u,
+      lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
+      createdAt: u.createdAt.toISOString(),
+      invitedAt: u.invitedAt?.toISOString() ?? null,
+      inviteAcceptedAt: u.inviteAcceptedAt?.toISOString() ?? null,
+      totpEnabledAt: u.totpEnabledAt?.toISOString() ?? null,
+      lockedUntil: u.lockedUntil && u.lockedUntil.getTime() > now ? u.lockedUntil.toISOString() : null,
+      invitePending: invitePending({ passwordHash, invitedAt: u.invitedAt }),
+      recoveryCodesLeft: u.totpEnabledAt ? recoveryCodes.length : null,
+      // Origem: criado por um admin (nome/e-mail), por admin já excluído, ou
+      // sem registro (seed do boot, script de servidor ou conta antiga).
+      createdBy: creator
+        ? { id: creator.id, name: creator.name, email: creator.email }
+        : u.createdById
+          ? { id: u.createdById, name: null, email: deletedEmail.get(u.createdById) ?? null, deleted: true }
+          : null,
+    };
+  });
 
   // Backward-compat: caller antigo lê `users` direto. Mantemos o array no top
   // level + envelope `pagination` ao lado pra novos consumidores.
@@ -86,6 +131,7 @@ interface CreateBody {
   email?: unknown;
   name?: unknown;
   password?: unknown;
+  invite?: unknown;
   role?: unknown;
   allowedTabs?: unknown;
   portfolioRole?: unknown;
@@ -113,21 +159,25 @@ export async function POST(req: Request) {
 
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : null;
+  const invite = body.invite === true;
   const password = typeof body.password === 'string' ? body.password : '';
   const role = parseRole(body.role);
   const allowedTabs = role === 'ADMIN' ? [] : sanitizeTabs(body.allowedTabs);
 
-  if (!email || !email.includes('@')) {
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json({ error: 'email inválido' }, { status: 400 });
   }
-  const pwErr = validatePasswordStrength(password);
-  if (pwErr) {
-    return NextResponse.json({ error: pwErr }, { status: 400 });
+  if (!invite) {
+    const pwErr = validatePasswordStrength(password);
+    if (pwErr) {
+      return NextResponse.json({ error: pwErr }, { status: 400 });
+    }
   }
   // Carteira de afiliados (função, a quem responde, região).
   const portfolio = await parsePortfolioFields(body, null, role);
   if ('error' in portfolio) return NextResponse.json({ error: portfolio.error }, { status: 400 });
-  const passwordHash = await hashPassword(password);
+  // Convite: conta nasce SEM senha (não entra) até a pessoa definir pelo link.
+  const passwordHash = invite ? '' : await hashPassword(password);
   try {
     const created = await db.user.create({
       data: {
@@ -139,6 +189,7 @@ export async function POST(req: Request) {
         ...portfolio.data,
         createdById: auth.user.id,
         active: true,
+        ...(invite ? { invitedAt: new Date() } : { passwordChangedAt: new Date() }),
       },
       select: {
         id: true, email: true, name: true, role: true, allowedTabs: true,
@@ -147,14 +198,23 @@ export async function POST(req: Request) {
       },
     });
     invalidatePortfolioCache();
-    logger.info({ actorId: auth.user.id, userId: created.id, email, role }, 'admin.users.create');
+    logger.info({ actorId: auth.user.id, userId: created.id, email, role, invite }, 'admin.users.create');
+    await auditAuth(invite ? 'user.invited' : 'user.created', {
+      actor: auth.user,
+      target: { id: created.id, email },
+      req,
+      details: { role, allowedTabs, method: invite ? 'invite' : 'password', portfolioRole: created.portfolioRole },
+    });
+    const access = invite ? await sendInvite({ id: created.id, email, name }, auth.user) : null;
 
     return NextResponse.json({
       user: {
         ...created,
         lastLoginAt: null,
         createdAt: created.createdAt.toISOString(),
+        invitePending: invite,
       },
+      ...(access ? { invite: access } : {}),
     }, { status: 201 });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
