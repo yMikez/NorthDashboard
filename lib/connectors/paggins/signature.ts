@@ -3,6 +3,12 @@
 //   v1 = HMAC-SHA256(segredo, "<t>.<corpo cru>"), hex; recusa t a mais de
 //   5 min do relógio. Só vale sobre os bytes exatos que chegaram.
 //
+// A doc se contradiz: as páginas de entrega e de payload dizem que o HMAC
+// cobre só o corpo, sem o timestamp. Aceitamos as duas formas até ver uma
+// entrega real — recusar a errada derrubaria TODA venda com 401, e 4xx a
+// Paggins não reenvia. Cabeçalho só com o hex (sem t=) também passa, sem
+// checagem de relógio (a idempotência por envelope.id segura a repetição).
+//
 // O segredo (whsec_…) aparece UMA vez no painel da Paggins, na criação do
 // webhook. A doc não diz se a chave do HMAC é o texto inteiro ou sem o
 // prefixo — aceitamos os dois (os dois derivam do mesmo segredo).
@@ -44,9 +50,15 @@ export function verifyPagginsSignature(
   nowMs: number = Date.now(),
 ): PagginsSignatureResult {
   if (!secrets.length) return 'NOT_CONFIGURED';
+  const raw = (header ?? '').trim();
+  // Só o hex, sem "t=": HMAC do corpo.
+  if (/^(sha256=)?[0-9a-f]{64}$/i.test(raw)) {
+    const sig = raw.replace(/^sha256=/i, '');
+    return secrets.some((s) => sameHex(sig, hmacHex(s, rawBody))) ? 'VALID' : 'INVALID';
+  }
   let t: string | null = null;
   const v1: string[] = [];
-  for (const part of (header ?? '').split(',')) {
+  for (const part of raw.split(',')) {
     const i = part.indexOf('=');
     if (i <= 0) continue;
     const k = part.slice(0, i).trim();
@@ -54,11 +66,14 @@ export function verifyPagginsSignature(
     if (k === 't') t = v;
     else if (k === 'v1') v1.push(v);
   }
-  if (!t || !/^\d+$/.test(t) || !v1.length) return 'INVALID';
-  const ok = secrets.some((s) => {
-    const expected = hmacHex(s, `${t}.${rawBody}`);
-    return v1.some((sig) => sameHex(sig, expected));
-  });
-  if (!ok) return 'INVALID';
+  if (!v1.length) return 'INVALID';
+  const matches = (payload: string) =>
+    secrets.some((s) => {
+      const expected = hmacHex(s, payload);
+      return v1.some((sig) => sameHex(sig, expected));
+    });
+  const hasT = t != null && /^\d+$/.test(t);
+  if (!(hasT && matches(`${t}.${rawBody}`)) && !matches(rawBody)) return 'INVALID';
+  if (!hasT) return 'VALID';
   return Math.abs(nowMs / 1000 - Number(t)) > PAGGINS_SIGNATURE_TOLERANCE_S ? 'EXPIRED' : 'VALID';
 }

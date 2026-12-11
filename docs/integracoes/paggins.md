@@ -48,6 +48,13 @@ Tudo em **Plataformas → Integração Paggins** (admin):
    `PAGGINS_WEBHOOK_SECRET`; vários separados por vírgula na troca). Enquanto o segredo
    não está no dash, o webhook recebe 503 e a Paggins reenvia mais tarde (1 min, 5 min,
    15 min, 1 h, 6 h).
+   - **Assinatura** (`X-Paggins-Signature: t=<unix>,v1=<hex>`): a doc se contradiz sobre o
+     que o HMAC cobre (`"<t>.<corpo>"` na página de segurança, só o corpo nas de entrega e
+     payload). O dash aceita as duas (`lib/connectors/paggins/signature.ts`) até uma entrega
+     real mostrar qual é.
+   - **Entrega recusada** (assinatura errada ou vencida, 401) a Paggins **não** reenvia. Por
+     isso o dash grava um registro dela sem o corpo, no máximo 1 por minuto por loja, e a
+     seção da loja em Plataformas mostra o último webhook com erro.
 3. **Backfill**: "Puxar intervalo" com datas (até 400 dias) relê esse período pela API.
 
 Nunca grave a chave nem o segredo no repositório (é público).

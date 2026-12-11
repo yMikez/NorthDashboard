@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { PagginsApiOrder, PagginsWebhookOrder } from './types';
 import {
@@ -298,6 +299,19 @@ describe('assinatura do webhook', () => {
   it('vários segredos (troca) separados por vírgula', () => {
     const secrets = pagginsSecrets('whsec_velho, whsec_novo');
     expect(verifyPagginsSignature(body, signPaggins(body, 'whsec_novo', t), secrets, now)).toBe('VALID');
+  });
+  it('doc contraditória: HMAC só do corpo também vale (com t=, sem t= e só o hex)', () => {
+    const secrets = pagginsSecrets('whsec_abc123');
+    const bodyOnly = createHmac('sha256', 'whsec_abc123').update(body).digest('hex');
+    expect(verifyPagginsSignature(body, `t=${t},v1=${bodyOnly}`, secrets, now)).toBe('VALID');
+    expect(verifyPagginsSignature(body, `t=${t - 301},v1=${bodyOnly}`, secrets, now)).toBe('EXPIRED');
+    expect(verifyPagginsSignature(body, `v1=${bodyOnly}`, secrets, now)).toBe('VALID');
+    expect(verifyPagginsSignature(body, bodyOnly, secrets, now)).toBe('VALID');
+    expect(verifyPagginsSignature(body, `sha256=${bodyOnly}`, secrets, now)).toBe('VALID');
+    expect(verifyPagginsSignature(body + ' ', bodyOnly, secrets, now)).toBe('INVALID');
+    const wrong = createHmac('sha256', 'outro').update(body).digest('hex');
+    expect(verifyPagginsSignature(body, wrong, secrets, now)).toBe('INVALID');
+    expect(verifyPagginsSignature(body, `t=${t},v1=${wrong}`, secrets, now)).toBe('INVALID');
   });
 });
 

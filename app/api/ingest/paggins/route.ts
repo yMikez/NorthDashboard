@@ -55,6 +55,45 @@ async function resolveStore(req: Request, rawBody: string, header: string | null
   return first;
 }
 
+/**
+ * Entrega recusada pela assinatura: 4xx a Paggins não reenvia, então sem
+ * registro a venda some calada. Grava só a forma (sem o corpo, que não foi
+ * autenticado), no máximo 1 por minuto por loja; aparece como "último
+ * webhook com erro" na seção da loja em Plataformas.
+ */
+const lastRejectedAt = new Map<string, number>();
+async function logRejected(req: Request, store: PagginsStore, header: string, rawBody: string, error: string) {
+  const now = Date.now();
+  if (now - (lastRejectedAt.get(store.slug) ?? 0) < 60_000) return;
+  lastRejectedAt.set(store.slug, now);
+  const clip = (v: string | null, n = 80) => (v ? v.slice(0, n) : null);
+  try {
+    await db.ingestLog.create({
+      data: {
+        source: `paggins-webhook:${store.slug}`,
+        platformSlug: 'paggins',
+        eventType: clip(req.headers.get('x-paggins-event'), 60) ?? 'rejeitado',
+        externalId: clip(req.headers.get('x-paggins-delivery-id')),
+        payload: {
+          rejected: true,
+          store: store.slug,
+          // forma do cabeçalho, nunca o hex inteiro
+          signatureShape: header.replace(/[0-9a-f]{16,}/gi, (h) => `<hex ${h.length}>`).slice(0, 120),
+          bodyBytes: Buffer.byteLength(rawBody, 'utf8'),
+          userAgent: clip(req.headers.get('user-agent')),
+        },
+        signatureOk: false,
+        processedOk: false,
+        processedAt: new Date(),
+        error,
+      },
+    });
+  } catch (err) {
+    logger.warn({ err, store: store.slug }, 'paggins: falha ao registrar entrega recusada');
+  }
+  logger.warn({ store: store.slug, error }, 'paggins webhook recusado');
+}
+
 export async function POST(req: Request) {
   const rawBody = await req.text();
   const header = req.headers.get('x-paggins-signature');
@@ -72,6 +111,7 @@ export async function POST(req: Request) {
   }
   if ((header && badSignature) || (!ingestOk && signature !== 'VALID')) {
     const error = signature === 'EXPIRED' ? 'signature expired' : badSignature ? 'invalid signature' : 'unauthorized';
+    if (header) await logRejected(req, store, header, rawBody, error);
     return NextResponse.json({ error }, { status: 401 });
   }
 
