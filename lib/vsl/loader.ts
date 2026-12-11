@@ -8,6 +8,12 @@
 // visita casa com a venda por ele, e a memória do afiliado pro upsell é
 // gravada aqui mesmo (dispensa o snippet de memória nessa página).
 //
+// Paggins (C.af = 'pag'): afiliado = `aff` da URL ou do link de checkout.
+// O clique em comprar leva `nsv=<visita>` no link do checkout — a Paggins
+// devolve no conversionData do webhook e o dash liga a visita à compra. O
+// front guarda a visita (ns_pg_v) e o upsell do mesmo domínio manda
+// "nsv:<visita do front>" como sessão.
+//
 // O que ele faz, nesta ordem:
 //   1. acha o <vturb-smartplayer data-ns-vsl="<chave>"> do snippet;
 //   2. copy white (player dentro de #copyb e _copyBlack=false): não toca em
@@ -51,8 +57,8 @@ export interface LoaderConfig {
   pv: LoaderVsl | null;
   /** endpoint do beacon (null = não rastreia) */
   e: string | null;
-  /** de onde vem o afiliado nesta plataforma: aid (URL, JVZoo) | mem (memória da página de vendas, BuyGoods) */
-  af?: 'aid' | 'mem' | null;
+  /** de onde vem o afiliado: aid (URL, JVZoo) | mem (memória da página de vendas, BuyGoods) | pag (aff da URL/checkout, Paggins) */
+  af?: 'aid' | 'mem' | 'pag' | null;
   /** regras por afiliado: hash(chave|afiliado) → VSL */
   ar?: Record<string, LoaderVsl> | null;
   /** validade da memória do afiliado, em horas */
@@ -140,8 +146,36 @@ const LOADER_SOURCE = String.raw`(function () {
       return { k: a && c && /^[0-9]{1,20}$/.test(a) && /^[0-9]{1,12}$/.test(c) ? a + '@' + c : null, s: s || null };
     } catch (e) { return null; }
   }
-  function remember(k) {
-    if (k) sset('localStorage', 'ns_aff', JSON.stringify({ p: 'buygoods', k: k, t: Date.now() }));
+  function remember(k, plat) {
+    if (k) sset('localStorage', 'ns_aff', JSON.stringify({ p: plat || 'buygoods', k: k, t: Date.now() }));
+  }
+  // Paggins: código do afiliado (aff) — mesmo formato que o dash valida.
+  var PG_CODE = /^[A-Za-z0-9._~-]{1,64}$/;
+  function isPaggins(host) { return host === 'paggins.com' || host.slice(-12) === '.paggins.com'; }
+  function pgAffFromHref(h) {
+    try {
+      var u = new URL(h, location.href);
+      if (!isPaggins(u.hostname.toLowerCase())) return null;
+      var a = u.searchParams.get('aff');
+      return a && PG_CODE.test(a) ? a : null;
+    } catch (e) { return null; }
+  }
+  function pgFromPage() {
+    try {
+      var l = document.querySelectorAll('a[href*="paggins.com"]');
+      for (var i = 0; i < l.length; i++) {
+        var a = pgAffFromHref(l[i].getAttribute('href') || '');
+        if (a) return a;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function memory(plat) {
+    try {
+      var m = JSON.parse(sget('localStorage', 'ns_aff') || 'null');
+      if (m && m.p === plat && typeof m.k === 'string' && typeof m.t === 'number' && Date.now() - m.t < (C.am || 6) * 3600000) return m.k;
+    } catch (e) {}
+    return null;
   }
   function bgFromPage() {
     try {
@@ -161,6 +195,13 @@ const LOADER_SOURCE = String.raw`(function () {
     if (C.af === 'aid') {
       var v = param('aid');
       return v && /^[0-9]{1,20}$/.test(v) ? v : null;
+    }
+    if (C.af === 'pag') {
+      var pa = param('aff');
+      if (!(pa && PG_CODE.test(pa))) pa = pgFromPage();
+      if (pa) { remember(pa, 'paggins'); return pa; }
+      pa = memory('paggins');
+      return pa && PG_CODE.test(pa) ? pa : null;
     }
     if (C.af === 'mem' && C.fe) {
       var fromPage = bgFromPage();
@@ -280,7 +321,15 @@ const LOADER_SOURCE = String.raw`(function () {
   var sid2 = param('sessid2') || cookie('sessid2');
   if (sid2) sk = 'sessid2:' + sid2;
   else if (param('cbreceipt')) sk = 'cbreceipt:' + param('cbreceipt');
-  else if (param('order_id')) sk = 'order:' + param('order_id');
+  else if (param('order_id') || param('orderId')) sk = 'order:' + (param('order_id') || param('orderId'));
+  else if (C.af === 'pag' && !C.fe) {
+    // Upsell da Paggins sem id do pedido na URL: aponta pra visita do front
+    // (o webhook liga aquela visita à sessão da compra).
+    try {
+      var fv = JSON.parse(sget('localStorage', 'ns_pg_v') || 'null');
+      if (fv && typeof fv.v === 'string' && /^[a-z0-9]{1,24}$/.test(fv.v) && Date.now() - fv.t < (C.am || 6) * 3600000) sk = 'nsv:' + fv.v;
+    } catch (e) {}
+  }
 
   var sent = {};
   var maxSec = 0, lastFlush = 0;
@@ -350,6 +399,19 @@ const LOADER_SOURCE = String.raw`(function () {
     var n = t && t.closest ? t.closest('a,button,[data-ns-accept],[data-ns-decline]') : null;
     if (!n) return;
     var kind = classify(n);
+    if (kind === 'accept' && C.af === 'pag') {
+      // Checkout da Paggins: a visita vai no link (nsv) e volta no webhook.
+      try {
+        var hu = new URL(n.getAttribute('href') || '', location.href);
+        if (isPaggins(hu.hostname.toLowerCase())) {
+          hu.searchParams.set('nsv', visit);
+          n.setAttribute('href', hu.toString());
+          var code = hu.searchParams.get('aff');
+          if (code && PG_CODE.test(code)) { remember(code, 'paggins'); if (!aff) aff = code; }
+          if (C.fe) sset('localStorage', 'ns_pg_v', JSON.stringify({ v: visit, t: Date.now() }));
+        }
+      } catch (e) {}
+    }
     if (kind === 'accept' && C.fe) {
       // Checkout da BuyGoods: sessão (casa a visita com a venda) e afiliado.
       var bg = bgFromHref(n.getAttribute('href') || '');

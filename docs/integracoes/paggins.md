@@ -91,3 +91,24 @@ Nunca grave a chave nem o segredo no repositório (é público).
 60 chamadas/min e 3 simultâneas por loja; janela de no máximo 31 dias por consulta (o dash
 fatia em 30); cursor vale 24 h. O cliente faz uma chamada por vez com ~1,1 s de intervalo e
 espera em 429/503.
+
+## Aba VSLs (desde 2026-12-11)
+
+As páginas da Paggins (etapa FE ou upsell/downsell) recebem a VSL pelo snippet do dash como as
+outras plataformas. O que é da Paggins:
+
+- **Afiliado:** é o código do `aff`, lido da URL da página ou do link de checkout da página de
+  vendas (`www.paggins.com/checkout/<id>?aff=CÓDIGO`). Vale para as regras por afiliado e o filtro
+  de afiliado. O snippet guarda esse código para o upsell do mesmo domínio.
+- **Compra confirmada:** o clique em comprar acrescenta `nsv=<visita>` no link do checkout. A
+  Paggins devolve esse valor no `conversionData` do webhook (`rawMetadata.vslVisitId`), e o dash
+  grava `paggins:<sessão>` naquela visita (`linkPagginsVisit`).
+- **Upsell:** usa o id do pedido na URL (`order_id` ou `orderId`), se a Paggins mandar. Sem ele,
+  aponta para a visita do front (`nsv:<visita>`, guardada no navegador por 6 h, mesmo domínio).
+- **Limites:**
+  - Só o webhook traz o `conversionData`; a sincronização pela API não liga visita nenhuma.
+  - Botão de compra que abre o checkout por JavaScript (SDK) não carrega o `nsv`. Nesse caso
+    sobram o clique e a venda real.
+  - Ainda não confirmado com venda de verdade: que a Paggins repassa um parâmetro próprio (`nsv`)
+    do link para o `conversionData`. A documentação dela diz que repassa "parâmetros custom do
+    frontend". Se a compra confirmada ficar zerada com vendas acontecendo, é aqui.

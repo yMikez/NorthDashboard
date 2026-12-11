@@ -15,7 +15,7 @@
 // Estorno de venda que ainda não existe: grava a venda primeiro (approvedAt e
 // valor original certos — a coorte de reembolso exige) e aplica o estorno.
 
-import type { OrderStatus } from '@prisma/client';
+import { Prisma, type OrderStatus } from '@prisma/client';
 import { db } from '../db';
 import type { NormalizedOrderStatus } from '../shared/types';
 import {
@@ -27,6 +27,7 @@ import { upsertOrder } from './upsertOrder';
 import { usdRateFor } from './fxRates';
 import { scheduleDailyMetricsRefresh } from './dailyMetrics';
 import { clearResponseCache } from '../cache/responseCache';
+import { logger } from '../logger';
 
 export interface ExistingPagginsRow {
   id: string;
@@ -168,5 +169,27 @@ export async function applyPagginsParsed(
   if (touchedByStatus) {
     scheduleDailyMetricsRefresh();
     clearResponseCache();
+  }
+  if (parsed.vslVisitId && parsed.lines[0]?.funnelSessionId) {
+    await linkPagginsVisit(parsed.vslVisitId, parsed.lines[0].funnelSessionId);
+  }
+}
+
+/**
+ * Aba VSLs: a visita que clicou no checkout (nsv) passa a apontar pra sessão
+ * da compra — é o que vira "compra confirmada" (visitSessionSql). Não
+ * sobrescreve id de pedido que a própria página já tinha; troca o "nsv:"
+ * provisório do upsell pela sessão exata.
+ */
+export const linkPagginsVisitSql = (visitId: string, sessionId: string) => Prisma.sql`
+  UPDATE "VslVisit" SET "sessionKey" = ${`paggins:${sessionId}`.slice(0, 160)}
+  WHERE id = ${visitId} AND platform = 'paggins'
+    AND ("sessionKey" IS NULL OR "sessionKey" LIKE 'nsv:%')`;
+
+export async function linkPagginsVisit(visitId: string, sessionId: string): Promise<void> {
+  try {
+    await db.$executeRaw(linkPagginsVisitSql(visitId, sessionId));
+  } catch (err) {
+    logger.warn({ err, visitId }, '[paggins] ligar visita da aba VSLs falhou');
   }
 }

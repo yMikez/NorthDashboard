@@ -4,7 +4,8 @@
 //   RASTREIO (beacon do snippet): visitas → play → chegou ao pitch → aceite
 //     (clique em comprar) / recusa. Vale por visita, por VSL e por braço de
 //     teste. COMPRA CONFIRMADA: a visita casada com a sessão da plataforma
-//     (BuyGoods: sessid2/order_id; JVZoo: afiliado + FE minutos antes) e a
+//     (BuyGoods: sessid2/order_id; Paggins: nsv no checkout → webhook; JVZoo:
+//     afiliado + FE minutos antes) e a
 //     venda aprovada da etapa nessa sessão. Base = visitas casadas.
 //   VENDA REAL (pedidos das plataformas): sessões com FE da família e vendas
 //     da etapa, por dia BRT. Atribuída a uma VSL só nos dias em que ela foi a
@@ -241,10 +242,11 @@ export interface PerformanceInput {
 }
 
 /** Plataformas em que a visita casa com a venda (ver linkedRowsSql). */
-export const LINKABLE_PLATFORMS = new Set(['buygoods', 'jvzoo']);
+export const LINKABLE_PLATFORMS = new Set(['buygoods', 'jvzoo', 'paggins']);
 
 /**
- * Dá pra casar visita e venda nesta página? BuyGoods sempre (sessid2). JVZoo
+ * Dá pra casar visita e venda nesta página? BuyGoods (sessid2) e Paggins
+ * (nsv no link do checkout, devolvido pelo webhook) sempre. JVZoo
  * só no upsell/downsell (afiliado + FE minutos antes); no FRONT a venda vem
  * DEPOIS da visita e o mesmo afiliado manda centenas de visitas por hora —
  * casar por afiliado + horário inventaria compra. Lá fica só a venda real.

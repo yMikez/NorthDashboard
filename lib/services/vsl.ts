@@ -157,7 +157,9 @@ export async function loaderScriptFor(key: string): Promise<string> {
 const EVENT_TYPES = new Set(['view', 'play', 'pitch', 'progress', 'accept', 'decline']);
 const VISIT_ID_RE = /^[a-z0-9]{8,40}$/;
 const PLAYER_RE = /^[0-9a-f]{24}$/;
-const SESSION_RE = /^(sessid2|cbreceipt|order):[A-Za-z0-9._-]{1,150}$/;
+// nsv: Paggins — o upsell aponta pra visita do front (o webhook liga a
+// visita do front à sessão da venda; ver linkPagginsVisit).
+const SESSION_RE = /^(sessid2|cbreceipt|order|nsv):[A-Za-z0-9._-]{1,150}$/;
 const BOT_RE = /bot|crawl|spider|slurp|headless|lighthouse|facebookexternalhit|preview|pingdom|uptime/i;
 const lastSeenWrite = new Map<string, number>();
 
@@ -193,7 +195,7 @@ export async function recordVslEvent(
 
   // A VSL vem do player que TOCOU (não do que o banco acha que está no ar):
   // reserva antiga no snippet, player carregado por outro script, tudo cai certo.
-  const afRaw = str(b.af, 40);
+  const afRaw = str(b.af, 64);
   const affiliateKey = afRaw && AFFILIATE_KEY_RE.test(afRaw) ? afRaw : null;
   const player = str(b.pl, 24);
   const vslId = player && PLAYER_RE.test(player) ? idx.vslByPlayer.get(player) ?? null : null;

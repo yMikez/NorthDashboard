@@ -98,6 +98,10 @@ interface RawLinked {
 /**
  * Visita → sessão da plataforma (base da compra confirmada):
  *   - BuyGoods: sessid2 (URL/cookie); sem ele, o order_id do FE na URL → sessão do pedido.
+ *   - Paggins: o clique no checkout leva nsv=<visita>; o webhook devolve no
+ *     conversionData e grava "paggins:<sessão>" na visita (linkPagginsVisit).
+ *     Upsell: id do pedido na URL, ou "nsv:<visita do front>" (mesmo domínio)
+ *     → a sessão que o webhook gravou naquela visita do front.
  *   - JVZoo: a URL do upsell não traz id que o IPN devolva. Casa pelo afiliado
  *     lido na página (aid; sem aid = FE sem afiliado) + família da página + FE
  *     comprado até 30 min antes da visita (2 min depois, folga de relógio), o
@@ -115,6 +119,14 @@ export function visitSessionSql(where: Prisma.Sql, opts: { includeDiscarded?: bo
           SELECT COALESCE(o."funnelSessionId", o."parentExternalId", o."externalId")
           FROM "Order" o JOIN "Platform" pl ON pl.id = o."platformId" AND pl.slug = 'buygoods'
           WHERE o."externalId" = substring(v."sessionKey" from 7) LIMIT 1)
+        WHEN p.platform = 'paggins' AND v."sessionKey" LIKE 'paggins:%' THEN substring(v."sessionKey" from 9)
+        WHEN p.platform = 'paggins' AND v."sessionKey" LIKE 'order:%' THEN (
+          SELECT COALESCE(o."parentExternalId", o."externalId")
+          FROM "Order" o JOIN "Platform" pl ON pl.id = o."platformId" AND pl.slug = 'paggins'
+          WHERE o."externalId" = substring(v."sessionKey" from 7) LIMIT 1)
+        WHEN p.platform = 'paggins' AND v."sessionKey" LIKE 'nsv:%' THEN (
+          SELECT substring(fv."sessionKey" from 9) FROM "VslVisit" fv
+          WHERE fv.id = substring(v."sessionKey" from 5) AND fv."sessionKey" LIKE 'paggins:%' LIMIT 1)
         -- JVZoo só em upsell/downsell: no front a venda vem depois da visita e
         -- afiliado + horário não identifica o comprador (pageLinkable).
         WHEN p.platform = 'jvzoo' AND p.stage <> 'FE' THEN (

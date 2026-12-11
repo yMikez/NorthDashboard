@@ -9,26 +9,33 @@
 //     domínio) monta o link de checkout com aff_id e account_id: a "memória do
 //     afiliado" colada nela guarda `aff_id@account_id` (= Affiliate.externalId
 //     no dash) no localStorage, e o script do upsell lê.
+//   - Paggins (2026-12-11): o código do afiliado vai no `aff` — na URL da
+//     página (link do afiliado) ou no link de checkout da página de vendas
+//     (www.paggins.com/checkout/<id>?aff=CODIGO). O script guarda na mesma
+//     memória pro upsell do mesmo domínio. É o affiliateCode do pedido
+//     (= Affiliate.externalId no dash).
 
-export type AffiliateSource = 'aid' | 'mem';
+export type AffiliateSource = 'aid' | 'mem' | 'pag';
 
 /** Plataformas com afiliado legível na página e de onde ele vem. */
 export const AFFILIATE_SOURCE: Record<string, AffiliateSource> = {
   jvzoo: 'aid',
   buygoods: 'mem',
+  paggins: 'pag',
 };
 
 export function affiliateSourceFor(platform: string): AffiliateSource | null {
   return AFFILIATE_SOURCE[platform] ?? null;
 }
 
-/** Afiliado como a página lê: JVZoo "3552295"; BuyGoods "62@13457". */
-export const AFFILIATE_KEY_RE = /^[0-9]{1,20}(?:@[0-9]{1,12})?$/;
+/** Afiliado como a página lê: JVZoo "3552295"; BuyGoods "62@13457"; Paggins "PARTNER01". */
+export const AFFILIATE_KEY_RE = /^(?:[0-9]{1,20}@[0-9]{1,12}|[A-Za-z0-9._~-]{1,64})$/;
 
-/** Formato exato que o script da página lê em cada plataforma (JVZoo só dígitos; BuyGoods aff_id@loja). */
+/** Formato exato que o script da página lê em cada plataforma (JVZoo só dígitos; BuyGoods aff_id@loja; Paggins código). */
 const PAGE_KEY_BY_SOURCE: Record<AffiliateSource, RegExp> = {
   aid: /^[0-9]{1,20}$/,
   mem: /^[0-9]{1,20}@[0-9]{1,12}$/,
+  pag: /^[A-Za-z0-9._~-]{1,64}$/,
 };
 
 /** A conta do dash casa com o que a página dessa plataforma lê? ("0" = sem afiliado.) */

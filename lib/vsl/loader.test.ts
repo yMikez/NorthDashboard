@@ -562,3 +562,61 @@ describe('script da página de vendas (etapa FE)', () => {
     expect(pg.beacons.map((b) => b.e)).toEqual(['view', 'decline']);
   });
 });
+
+describe('script da página — Paggins', () => {
+  const pg = (over: Partial<LoaderConfig> = {}) => base({ af: 'pag', am: 6, ...over });
+  const CHECKOUT = 'https://www.paggins.com/checkout/a2277549-956a-46d6-8948-b1aa32f49260?aff=PARTNER01';
+
+  it('front: afiliado do link de checkout; o clique leva a visita no link e guarda pro upsell', () => {
+    const p = page();
+    const buy = p.link(CHECKOUT, 'Comprar 6 potes');
+    p.run(buildLoaderScript(pg({ fe: true })));
+    expect(p.beacons[0]).toMatchObject({ e: 'view', af: 'PARTNER01' });
+    p.click(buy);
+    const accept = p.beacons.at(-1)!;
+    expect(accept).toMatchObject({ e: 'accept', af: 'PARTNER01' });
+    const href = new URL(buy.getAttribute('href')!);
+    expect(href.searchParams.get('nsv')).toBe(accept.v);
+    expect(href.searchParams.get('aff')).toBe('PARTNER01');
+    expect(JSON.parse(p.storage.get('ns_pg_v')!)).toMatchObject({ v: accept.v });
+    expect(JSON.parse(p.storage.get('ns_aff')!)).toMatchObject({ p: 'paggins', k: 'PARTNER01' });
+  });
+
+  it('front: aff da URL da página vence o do link', () => {
+    const p = page({ search: '?aff=MARIA10' });
+    p.link(CHECKOUT, 'Comprar');
+    p.run(buildLoaderScript(pg({ fe: true })));
+    expect(p.beacons[0]).toMatchObject({ af: 'MARIA10' });
+  });
+
+  it('upsell: aponta pra visita do front e lê o afiliado da memória', () => {
+    const storage = new Map<string, string>([
+      ['ns_pg_v', JSON.stringify({ v: 'frontvisit123', t: 1_000_000 - 60_000 })],
+      ['ns_aff', JSON.stringify({ p: 'paggins', k: 'PARTNER01', t: 1_000_000 - 60_000 })],
+    ]);
+    const p = page({ storage });
+    p.run(buildLoaderScript(pg()));
+    expect(p.beacons[0]).toMatchObject({ e: 'view', sk: 'nsv:frontvisit123', af: 'PARTNER01' });
+  });
+
+  it('upsell com id do pedido na URL usa o pedido; memória vencida não vale', () => {
+    const storage = new Map<string, string>([
+      ['ns_pg_v', JSON.stringify({ v: 'frontvisit123', t: 1_000_000 - 7 * 3600_000 })],
+      ['ns_aff', JSON.stringify({ p: 'paggins', k: 'PARTNER01', t: 1_000_000 - 7 * 3600_000 })],
+    ]);
+    const a = page({ search: '?orderId=11111111-1111-4111-8111-111111111111', storage });
+    a.run(buildLoaderScript(pg()));
+    expect(a.beacons[0]).toMatchObject({ sk: 'order:11111111-1111-4111-8111-111111111111', af: null });
+    const b = page({ storage });
+    b.run(buildLoaderScript(pg()));
+    expect(b.beacons[0]).toMatchObject({ sk: null, af: null });
+  });
+
+  it('link que não é da Paggins não ganha a visita', () => {
+    const p = page();
+    const bg = p.link('https://www.buygoods.com/secure/checkout.html?account_id=1&aff_id=2', 'Comprar');
+    p.run(buildLoaderScript(pg({ fe: true })));
+    p.click(bg);
+    expect(bg.getAttribute('href')).not.toContain('nsv=');
+  });
+});

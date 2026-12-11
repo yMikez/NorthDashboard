@@ -25,3 +25,15 @@ describe('regra por afiliado — formato que a página lê', () => {
     expect(affRuleHash('glycoeden-up01-jvzoo', '3552296')).not.toBe(h);
   });
 });
+
+describe('Paggins na aba VSLs', () => {
+  it('o código do aff é o afiliado da página', () => {
+    expect(affiliateSourceFor('paggins')).toBe('pag');
+    expect(affiliateKeyReadable('paggins', 'PARTNER01')).toBe(true);
+    expect(affiliateKeyReadable('paggins', 'maria_10')).toBe(true);
+    expect(affiliateKeyReadable('paggins', 'com espaço')).toBe(false);
+    expect(affiliateKeyReadable('paggins', '0')).toBe(false);
+    // código da Paggins não vale como aid da JVZoo
+    expect(affiliateKeyReadable('jvzoo', 'PARTNER01')).toBe(false);
+  });
+});

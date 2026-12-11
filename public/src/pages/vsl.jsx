@@ -846,7 +846,7 @@ function VslTestsSection({ st, perf, perfLoading, perfErr, onRetry, visiblePageI
   if (!st.tests.length) {
     return (
       <ReadState kind="vazio" title="Nenhum teste A/B ainda" action="Novo teste" onAction={onNew}>
-        Um teste divide o tráfego de uma página entre 2 a 4 VSLs. Cada visitante fica sempre na mesma VSL, e a decisão sai do aceite (clique em comprar) — na BuyGoods, também da venda confirmada.
+        Um teste divide o tráfego de uma página entre 2 a 4 VSLs. Cada visitante fica sempre na mesma VSL, e a decisão sai do aceite (clique em comprar) — na BuyGoods e na Paggins, também da venda confirmada.
       </ReadState>
     );
   }
@@ -961,7 +961,7 @@ function VslAffiliateRules({ page, st, perf, busy, onAct, onToast }) {
   if (!supported) {
     return (
       <VslSection title="Regras por afiliado">
-        <div className="vsl-muted">Disponível nas páginas da JVZoo e da BuyGoods — nesta plataforma a página ainda não recebe o afiliado.</div>
+        <div className="vsl-muted">Disponível nas páginas da JVZoo, BuyGoods e Paggins — nesta plataforma a página ainda não recebe o afiliado.</div>
       </VslSection>
     );
   }
@@ -971,6 +971,7 @@ function VslAffiliateRules({ page, st, perf, busy, onAct, onToast }) {
   const cov = page.affiliateCoverage7d || { visits: 0, withAffiliate: 0 };
   const covPct = cov.visits ? cov.withAffiliate / cov.visits : null;
   const isBg = page.affiliateSource === 'mem';
+  const isPg = page.affiliateSource === 'pag';
   const seenList = ((cands && cands.seen) || []).filter((a) => !ruled.has(a.id));
   const resultList = ((cands && cands.results) || []).filter((a) => !ruled.has(a.id) && !seenList.some((x) => x.id === a.id));
   const perfAff = (perf && perf.byPageAffiliate && perf.byPageAffiliate[page.id]) || [];
@@ -987,7 +988,11 @@ function VslAffiliateRules({ page, st, perf, busy, onAct, onToast }) {
       <div className="vsl-note" role="status" style={{ marginBottom: 10 }}>
         <Icon name="info" size={14}/>
         <div>
-          {page.stage === 'FE'
+          {isPg
+            ? (page.stage === 'FE'
+              ? <>Na Paggins o afiliado vem do <code>aff</code> — na URL da página ou no link de checkout dela. O snippet guarda o afiliado pro upsell do mesmo domínio, e o clique em comprar leva a visita junto pro checkout (a compra volta confirmada pelo webhook). </>
+              : <>Na Paggins o upsell lê o afiliado do <code>aff</code> da URL ou da memória que o snippet da página de vendas (etapa FE) guardou — a página de vendas precisa estar no mesmo domínio. </>)
+            : page.stage === 'FE'
             ? (isBg
               ? <>Na página de vendas da BuyGoods o afiliado vem do próprio link de checkout da página — e o snippet do dash já guarda a memória do afiliado pro upsell (não precisa do snippet de memória aqui). </>
               : <>Na JVZoo o afiliado vem do <code>aid</code> da URL da página de vendas (quando o link do afiliado traz). </>)
@@ -1597,7 +1602,7 @@ function VslNewTestDrawer({ st, busy, presetPageId, onClose, onAct }) {
       {!dupes && weightProblem && total === 100 && <div className="vsl-field-error" role="alert">{weightProblem}</div>}
       <div className="vsl-footnote">
         Cada visitante é sorteado uma vez e fica sempre na mesma VSL. A decisão usa o <strong>aceite</strong> (clique em comprar);
-        na BuyGoods aparece também a venda confirmada. Recomendação: só encerre com "Vencedor claro" (95% de chance de ser a melhor).
+        na BuyGoods e na Paggins aparece também a venda confirmada. Recomendação: só encerre com "Vencedor claro" (95% de chance de ser a melhor).
       </div>
     </VslDrawer>
   );

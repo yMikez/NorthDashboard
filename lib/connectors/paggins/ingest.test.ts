@@ -300,3 +300,17 @@ describe('assinatura do webhook', () => {
     expect(verifyPagginsSignature(body, signPaggins(body, 'whsec_novo', t), secrets, now)).toBe('VALID');
   });
 });
+
+describe('aba VSLs: visita que levou à compra', () => {
+  it('nsv do conversionData vira vslVisitId (e vai pro rawMetadata)', () => {
+    const p = parsePagginsOrder({ ...hookMain, conversionData: { ...hookMain.conversionData, nsv: 'k3j9x2abc' } }, { source: 'webhook', usdRate: 0.2 });
+    expect(p.vslVisitId).toBe('k3j9x2abc');
+    expect(p.lines[0].rawMetadata.vslVisitId).toBe('k3j9x2abc');
+  });
+  it('sem nsv, ou fora do formato, fica null', () => {
+    expect(parsePagginsOrder(hookMain, { source: 'webhook', usdRate: 0.2 }).vslVisitId).toBeNull();
+    const bad = parsePagginsOrder({ ...hookMain, conversionData: { nsv: "x'; DROP TABLE" } }, { source: 'webhook', usdRate: 0.2 });
+    expect(bad.vslVisitId).toBeNull();
+    expect(parsePagginsOrder(apiPaid, { source: 'api', usdRate: 1 }).vslVisitId).toBeNull();
+  });
+});

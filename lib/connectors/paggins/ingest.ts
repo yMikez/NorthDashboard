@@ -165,7 +165,12 @@ export interface PagginsParsed {
   status: NormalizedOrderStatus | null;
   rawStatus: string | null;
   lines: NormalizedOrder[];
+  /** Visita da aba VSLs que levou à compra (nsv no link do checkout → conversionData). */
+  vslVisitId: string | null;
 }
+
+/** Id de visita da aba VSLs (gerado pelo script da página: até 24 [a-z0-9]). */
+export const VSL_VISIT_ID_RE = /^[a-z0-9]{1,24}$/;
 
 /**
  * Pedido → linhas. `status` null = não é venda (o chamador descarta).
@@ -223,6 +228,8 @@ export function parsePagginsOrder(
   const firstName = name.first ?? str((c as { firstName?: unknown }).firstName);
   const conv = o.conversionData && typeof o.conversionData === 'object' ? o.conversionData : null;
   const cv = (k: string) => (conv ? str(conv[k]) : null);
+  const nsv = cv('nsv');
+  const vslVisitId = nsv && VSL_VISIT_ID_RE.test(nsv) ? nsv : null;
 
   const lines = items.map((item, idx): NormalizedOrder => {
     const isPrimary = idx === primaryIdx;
@@ -331,9 +338,10 @@ export function parsePagginsOrder(
         sub3: cv('sub3'),
         sck: cv('sck'),
         cmpid: cv('cmpid'),
+        vslVisitId,
       },
     };
   });
 
-  return { orderId, status, rawStatus, lines };
+  return { orderId, status, rawStatus, lines, vslVisitId };
 }
