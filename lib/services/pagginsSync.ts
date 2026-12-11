@@ -104,6 +104,7 @@ async function runAll(window: { from: Date; to: Date }, opts: { source?: string;
       total.created += st.created;
       total.updated += st.updated;
       total.statusChanged += st.statusChanged;
+      total.enriched += st.enriched;
       total.skipped += st.skipped;
       for (const [k, v] of Object.entries(st.skipReasons)) total.skipReasons[k] = (total.skipReasons[k] ?? 0) + v;
     }

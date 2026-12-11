@@ -11,8 +11,8 @@ A Paggins entrega o mesmo pedido por dois caminhos, com dados diferentes:
 | | API de pedidos (chave) | Webhook (segredo) |
 | --- | --- | --- |
 | Como chega | o dash puxa a cada 30 min | a Paggins empurra na hora |
-| Afiliado e comissão | não tem | `affiliateCode`, `affiliateId`, `affiliateCommission` |
-| Taxas da Paggins | não tem | `totalPlatformFees` (plataforma + retenção + extra) |
+| Afiliado e comissão | desde 06/12/2026 (`affiliateCode`, `affiliateId`, `affiliateCommission`) | `affiliateCode`, `affiliateId`, `affiliateCommission` |
+| Taxas da Paggins | desde 06/12/2026 (`totalPlatformFees` e partes) | `totalPlatformFees` (plataforma + retenção + extra) |
 | E-mail e telefone do comprador | e-mail mascarado, só o primeiro nome | completos |
 | UTMs / click id | não tem | `conversionData` |
 | Estorno | releitura do pedido (status `REFUNDED`) | `order.refunded` |
@@ -23,8 +23,11 @@ de segurança (pedido cujo webhook falhou) e a fonte de estorno quando o webhook
 Regras (`decidePagginsLine`):
 
 - O webhook sempre regrava a linha inteira.
-- A API só **cria** a linha que ainda não existe. Numa linha que já existe ela muda só o
-  status (e a data do estorno), sem apagar afiliado, e-mail ou taxas do webhook.
+- A API **cria** a linha que ainda não existe. Numa linha que já existe ela muda o status (e
+  a data do estorno) e **completa só o que está vazio**: afiliado, se a linha não tem, e
+  comissão e taxas, se as duas estão zeradas (com o líquido recalculado). Nunca troca o que o
+  webhook gravou, nem e-mail ou tracking. Isso pegou as linhas que a sincronização gravou antes
+  de a API passar a mandar afiliado e taxas, em 06/12/2026 (`pagginsEnrichment`).
 - Estado final gruda: estorno, chargeback e cancelamento não voltam a "aprovado" por evento
   atrasado ou por releitura. Chargeback vence estorno.
 - Estorno de venda que ainda não existe grava a venda antes (a coorte de reembolso precisa

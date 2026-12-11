@@ -7054,7 +7054,7 @@ function PagginsIntegrationPanel({ onChanged, store }) {
     setBusy('sync'); setMsg(null);
     try {
       const r = await window.NSApi.adminPagginsSync(withRange && range.start && range.end ? range : undefined, S.slug);
-      setMsg({ ok: !r.errors, text: `sync ${String(r.from).slice(0, 10)}→${String(r.to).slice(0, 10)}: ${r.fetched} pedidos · ${r.created} novos · ${r.updated} atualizados · ${r.statusChanged} mudaram de status${r.skipped ? ` · ${r.skipped} ignorados` : ''}${r.errors ? ` · ${r.errors} com erro` : ''}` });
+      setMsg({ ok: !r.errors, text: `sync ${String(r.from).slice(0, 10)}→${String(r.to).slice(0, 10)}: ${r.fetched} pedidos · ${r.created} novos · ${r.updated} atualizados · ${r.statusChanged} mudaram de status${r.enriched ? ` · ${r.enriched} completados (afiliado/comissão/taxas)` : ''}${r.skipped ? ` · ${r.skipped} ignorados` : ''}${r.errors ? ` · ${r.errors} com erro` : ''}` });
       await reload();
       onChanged && onChanged();
     } catch (e) { setMsg({ ok: false, text: e.message }); }
