@@ -81,6 +81,13 @@ export interface NormalizedOrder {
   // evento reescreve a própria linha, então orderedAt já É o instante do
   // evento e este campo fica null (upsertOrder cai no fallback).
   eventAt?: Date | null;
+  /**
+   * Família imposta pela ORIGEM (ex.: toda venda da loja MindRenew da Paggins
+   * é da família MindRenew), no lugar da que o nome do produto sugere.
+   */
+  familyOverride?: string | null;
+  /** Produto digital (infoproduto): custo de pote/frete = 0, sem potes. */
+  digital?: boolean;
   rawMetadata: Record<string, unknown>;
 }
 

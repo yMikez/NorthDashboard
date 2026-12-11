@@ -314,3 +314,36 @@ describe('aba VSLs: visita que levou à compra', () => {
     expect(parsePagginsOrder(apiPaid, { source: 'api', usdRate: 1 }).vslVisitId).toBeNull();
   });
 });
+
+describe('lojas da Paggins', () => {
+  it('cadastro: sem loja = principal; MindRenew é infoproduto interno', async () => {
+    const { pagginsStore, PAGGINS_STORE_FAMILIES, PRINCIPAL_STORE } = await import('./stores');
+    expect(pagginsStore(null)).toBe(PRINCIPAL_STORE);
+    expect(pagginsStore('mindrenew')).toMatchObject({ family: 'MindRenew', digital: true, internal: true, vendorAccount: 'mindrenew' });
+    expect(pagginsStore('nao-existe')).toBeNull();
+    expect(PAGGINS_STORE_FAMILIES).toContain('MindRenew');
+  });
+
+  it('pedido da MindRenew: família imposta, digital, sem afiliado mesmo se vier um', async () => {
+    const { pagginsStore } = await import('./stores');
+    const p = parsePagginsOrder(hookMain, { source: 'webhook', usdRate: 0.2, store: pagginsStore('mindrenew') });
+    for (const l of p.lines) {
+      expect(l.vendorAccount).toBe('mindrenew');
+      expect(l.familyOverride).toBe('MindRenew');
+      expect(l.digital).toBe(true);
+      expect(l.affiliateExternalId).toBeNull();
+      expect(l.affiliateNickname).toBeNull();
+      expect(l.rawMetadata).toMatchObject({ store: 'mindrenew', internal: true, affiliateCode: null });
+    }
+    // o valor não muda por ser infoproduto
+    expect(p.lines.map((l) => l.grossAmountUsd)).toEqual([59, 19]);
+  });
+
+  it('pedido da loja principal segue como antes (sem família imposta, com afiliado)', () => {
+    const p = parsePagginsOrder(hookMain, { source: 'webhook', usdRate: 0.2 });
+    expect(p.lines[0]).toMatchObject({ vendorAccount: null, affiliateExternalId: 'PARCEIRO01' });
+    expect(p.lines[0].familyOverride).toBeUndefined();
+    expect(p.lines[0].digital).toBeUndefined();
+    expect(p.lines[0].rawMetadata.store).toBe('principal');
+  });
+});

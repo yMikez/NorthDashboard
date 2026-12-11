@@ -789,13 +789,16 @@ async function adminLogicallSync(range) {
   return body;
 }
 // Paggins: estado da integração e sync manual (admin). Sem datas = últimos 3 dias.
-async function adminPagginsStatus() {
-  const res = await fetch('/api/admin/paggins', { headers: { Accept: 'application/json' } });
+async function adminPagginsStatus(store) {
+  const res = await fetch(`/api/admin/paggins${store ? `?store=${encodeURIComponent(store)}` : ''}`, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`${res.status} pagginsStatus`);
   return res.json();
 }
-async function adminPagginsSync(range) {
-  const qs = range ? `?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}` : '';
+async function adminPagginsSync(range, store) {
+  const q = new URLSearchParams();
+  if (store) q.set('store', store);
+  if (range) { q.set('start', range.start); q.set('end', range.end); }
+  const qs = q.toString() ? `?${q}` : '';
   const res = await fetch(`/api/admin/paggins${qs}`, { method: 'POST', headers: { Accept: 'application/json' } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.message || body.error || `${res.status} pagginsSync`);

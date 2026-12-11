@@ -1,8 +1,9 @@
 // Paggins: estado da integração e sincronização manual/backfill.
 //
-//   GET  /api/admin/paggins → estado (chave, webhook, última rodada, pedidos)
-//   POST /api/admin/paggins[?start=YYYY-MM-DD&end=YYYY-MM-DD]
+//   GET  /api/admin/paggins[?store=<loja>] → estado (chave, webhook, última rodada, pedidos)
+//   POST /api/admin/paggins[?store=<loja>&start=YYYY-MM-DD&end=YYYY-MM-DD]
 //     sem datas → últimos 3 dias; com datas → intervalo (dias UTC, fim incluso)
+//     sem store → todas as lojas com chave
 //
 // Auth: sessão ADMIN (botão em Plataformas) OU bearer INGEST_SECRET.
 
@@ -14,6 +15,7 @@ import {
   PagginsNotConfiguredError, PagginsSyncBusyError,
 } from '@/lib/services/pagginsSync';
 import { PagginsApiError } from '@/lib/connectors/paggins/client';
+import { pagginsStore } from '@/lib/connectors/paggins/stores';
 import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
@@ -33,7 +35,9 @@ const MAX_BACKFILL_DAYS = 400;
 export async function GET(req: Request) {
   const denied = await authorized(req);
   if (denied) return denied;
-  return NextResponse.json(await getPagginsStatus());
+  const store = new URL(req.url).searchParams.get('store');
+  if (store && !pagginsStore(store)) return NextResponse.json({ error: 'loja desconhecida' }, { status: 404 });
+  return NextResponse.json(await getPagginsStatus(store));
 }
 
 export async function POST(req: Request) {
@@ -42,6 +46,8 @@ export async function POST(req: Request) {
   const { searchParams } = new URL(req.url);
   const start = searchParams.get('start');
   const end = searchParams.get('end');
+  const store = searchParams.get('store');
+  if (store && !pagginsStore(store)) return NextResponse.json({ error: 'loja desconhecida' }, { status: 404 });
   if ((start && !YMD.test(start)) || (end && !YMD.test(end))) {
     return NextResponse.json({ error: 'start/end no formato YYYY-MM-DD' }, { status: 400 });
   }
@@ -54,7 +60,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `intervalo entre 1 e ${MAX_BACKFILL_DAYS} dias` }, { status: 400 });
   }
   try {
-    const stats = await syncPaggins(window, { source: 'manual-paggins' });
+    const stats = await syncPaggins(window, { source: 'manual-paggins', store });
     return NextResponse.json({ ok: true, ...stats });
   } catch (err) {
     if (err instanceof PagginsNotConfiguredError) {

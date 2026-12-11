@@ -64,6 +64,10 @@ export const SETTING_KEYS = {
   // segredo do webhook (whsec_…, aparece uma vez no painel deles).
   pagginsApiKey: 'paggins.apiKey',
   pagginsWebhookSecret: 'paggins.webhookSecret',
+  // Loja MindRenew (infoproduto) — outra loja, outra chave e outro webhook
+  // (lib/connectors/paggins/stores.ts).
+  pagginsMindrenewApiKey: 'paggins.mindrenew.apiKey',
+  pagginsMindrenewWebhookSecret: 'paggins.mindrenew.webhookSecret',
   // E-mail do dash (convite e redefinição de senha): SMTP. Env MAIL_HOST,
   // MAIL_PORT, MAIL_SECURE, MAIL_USER, MAIL_PASSWORD, MAIL_FROM_NAME
   // sobrescrevem (mesmos nomes do NorthAffiliates). Só sessão de ADMIN grava
@@ -240,10 +244,11 @@ export async function getLogicallApiKey(): Promise<string | null> {
   return getSetting(SETTING_KEYS.logicallApiKey);
 }
 
-export async function getPagginsApiKey(): Promise<string | null> {
-  const env = process.env.PAGGINS_API_KEY?.trim();
+/** Chave da API de uma loja da Paggins (env vence o banco). Sem loja = principal. */
+export async function getPagginsApiKey(store?: { envApiKey: string; apiKeySetting: SettingKey }): Promise<string | null> {
+  const env = process.env[store?.envApiKey ?? 'PAGGINS_API_KEY']?.trim();
   if (env) return env;
-  return getSetting(SETTING_KEYS.pagginsApiKey);
+  return getSetting(store?.apiKeySetting ?? SETTING_KEYS.pagginsApiKey);
 }
 
 export interface MailConfig {
@@ -270,10 +275,10 @@ export async function getMailConfig(): Promise<MailConfig | null> {
 }
 
 /** Segredo(s) do webhook da Paggins — vírgula separa o antigo do novo na troca. */
-export async function getPagginsWebhookSecret(): Promise<string | null> {
-  const env = process.env.PAGGINS_WEBHOOK_SECRET?.trim();
+export async function getPagginsWebhookSecret(store?: { envWebhookSecret: string; webhookSecretSetting: SettingKey }): Promise<string | null> {
+  const env = process.env[store?.envWebhookSecret ?? 'PAGGINS_WEBHOOK_SECRET']?.trim();
   if (env) return env;
-  return getSetting(SETTING_KEYS.pagginsWebhookSecret);
+  return getSetting(store?.webhookSecretSetting ?? SETTING_KEYS.pagginsWebhookSecret);
 }
 
 /** Env var: fração 0..1. Fora disso → null. */

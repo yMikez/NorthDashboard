@@ -42,6 +42,8 @@ export async function GET(req: Request) {
       [SETTING_KEYS.northAffiliatesNetworkApiUrl]: Boolean(process.env.NORTHAFFILIATES_NETWORK_API_URL),
       [SETTING_KEYS.pagginsApiKey]: Boolean(process.env.PAGGINS_API_KEY),
       [SETTING_KEYS.pagginsWebhookSecret]: Boolean(process.env.PAGGINS_WEBHOOK_SECRET),
+      [SETTING_KEYS.pagginsMindrenewApiKey]: Boolean(process.env.PAGGINS_MINDRENEW_API_KEY),
+      [SETTING_KEYS.pagginsMindrenewWebhookSecret]: Boolean(process.env.PAGGINS_MINDRENEW_WEBHOOK_SECRET),
       [SETTING_KEYS.mailSmtpHost]: Boolean(process.env.MAIL_HOST),
       [SETTING_KEYS.mailSmtpPort]: Boolean(process.env.MAIL_PORT),
       [SETTING_KEYS.mailSmtpSecure]: Boolean(process.env.MAIL_SECURE),

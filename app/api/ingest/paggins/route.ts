@@ -1,4 +1,8 @@
-// POST /api/ingest/paggins
+// POST /api/ingest/paggins[?store=<loja>]
+//
+// Uma URL por loja da Paggins (lib/connectors/paggins/stores.ts): sem store =
+// loja principal (nutra); ?store=mindrenew = infoproduto. Sem o parâmetro, a
+// loja é a do segredo que confere a assinatura.
 //
 // Webhook da Paggins direto pra cá (docs/integracoes/paggins.md). Cadastro no
 // painel deles: Configurações → Webhooks, URL desta rota, eventos order.*;
@@ -23,15 +27,41 @@ import {
   applyPagginsParsed, emptyApplyStats, pagginsIncomingStatus, parsePagginsWithFx,
 } from '@/lib/services/pagginsIngest';
 import { getPagginsWebhookSecret } from '@/lib/services/integrationSettings';
+import { PAGGINS_STORES, pagginsStore, type PagginsStore } from '@/lib/connectors/paggins/stores';
 import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/**
+ * Loja da entrega: a do ?store= (só o segredo dela vale) ou, sem o
+ * parâmetro, a primeira cujo segredo confere a assinatura (principal antes).
+ */
+async function resolveStore(req: Request, rawBody: string, header: string | null): Promise<
+  { store: PagginsStore; signature: ReturnType<typeof verifyPagginsSignature> } | null
+> {
+  const param = new URL(req.url).searchParams.get('store');
+  if (param) {
+    const store = pagginsStore(param);
+    if (!store) return null;
+    return { store, signature: verifyPagginsSignature(rawBody, header, pagginsSecrets(await getPagginsWebhookSecret(store))) };
+  }
+  let first: { store: PagginsStore; signature: ReturnType<typeof verifyPagginsSignature> } | null = null;
+  for (const store of PAGGINS_STORES) {
+    const signature = verifyPagginsSignature(rawBody, header, pagginsSecrets(await getPagginsWebhookSecret(store)));
+    if (signature === 'VALID' || signature === 'EXPIRED') return { store, signature };
+    first ??= { store, signature };
+  }
+  return first;
+}
+
 export async function POST(req: Request) {
   const rawBody = await req.text();
   const header = req.headers.get('x-paggins-signature');
-  const signature = verifyPagginsSignature(rawBody, header, pagginsSecrets(await getPagginsWebhookSecret()));
+  const resolved = await resolveStore(req, rawBody, header);
+  if (!resolved) return NextResponse.json({ error: 'unknown store' }, { status: 404 });
+  const { store } = resolved;
+  const signature = resolved.signature;
   const ingestOk = checkIngestSecret(req.headers.get('x-ingest-secret'));
   const badSignature = signature === 'INVALID' || signature === 'EXPIRED';
   // Segredo ainda não colado no dash (ele só aparece depois de criar o
@@ -68,11 +98,11 @@ export async function POST(req: Request) {
   const data = (env.data ?? {}) as PagginsWebhookOrder;
   const log = await db.ingestLog.create({
     data: {
-      source: 'paggins-webhook',
+      source: `paggins-webhook:${store.slug}`,
       platformSlug: 'paggins',
       eventType: event,
       externalId: pagginsOrderId(data as { id?: unknown; orderId?: unknown }) ?? deliveryId,
-      payload: (env.id ? env : { ...env, id: deliveryId }) as unknown as object,
+      payload: { ...(env.id ? env : { ...env, id: deliveryId }), store: store.slug } as unknown as object,
       signatureOk: signature === 'VALID' ? true : null,
     },
     select: { id: true },
@@ -94,6 +124,7 @@ export async function POST(req: Request) {
   try {
     const parsed = await parsePagginsWithFx(data, {
       source: 'webhook',
+      store,
       event,
       deliveryId,
       eventAt: (env.created_at && !Number.isNaN(new Date(env.created_at).getTime())) ? new Date(env.created_at) : null,
@@ -102,7 +133,7 @@ export async function POST(req: Request) {
     await applyPagginsParsed(parsed, 'webhook', stats);
     await done();
     logger.info({ platform: 'paggins', event, orderId: parsed.orderId, status: parsed.status, lines: parsed.lines.length, ...stats }, 'paggins ingest ok');
-    return NextResponse.json({ ok: true, event, orderId: parsed.orderId, status: parsed.status, created: stats.created, updated: stats.updated });
+    return NextResponse.json({ ok: true, event, store: store.slug, orderId: parsed.orderId, status: parsed.status, created: stats.created, updated: stats.updated });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await done(message.slice(0, 500));

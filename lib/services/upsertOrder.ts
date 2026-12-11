@@ -130,6 +130,18 @@ export async function upsertOrder(incoming: NormalizedOrder): Promise<UpsertOrde
       logger.warn({ err }, '[upsertOrder] dicionário de famílias falhou (ignorado)');
     }
   }
+  // Família imposta pela origem (loja MindRenew da Paggins = infoproduto):
+  // vence o nome do produto; sem potes nem combo.
+  if (normalized.familyOverride) {
+    classified = {
+      ...classified,
+      family: normalized.familyOverride,
+      variant: null,
+      bottles: null,
+      bonusBottles: null,
+      comboComponents: null,
+    };
+  }
 
   const connectorRole = CONNECTOR_ROLE_PLATFORMS.has(normalized.platformSlug);
   // JVZoo sem marcador no nome: o type do parser é só default — o papel sai
@@ -288,7 +300,11 @@ export async function upsertOrder(incoming: NormalizedOrder): Promise<UpsertOrde
       bonus: classified.bonusBottles ?? product.bonusBottles,
       combo: (classified.comboComponents as ComboComponent[] | null) ?? parseCombo(product.comboComponents),
     };
-  const cogs = await calcCogs(eff.family, eff.bottles, eff.bonus, product.fulfillmentSupplier, eff.combo);
+  // Produto digital (infoproduto): não tem pote nem frete — custo 0 resolvido
+  // (não vai pra fila do catálogo como "sem custo").
+  const cogs = normalized.digital
+    ? { cogsUsd: 0, fulfillmentUsd: 0, totalBottles: 0, supplier: 'digital', resolved: true }
+    : await calcCogs(eff.family, eff.bottles, eff.bonus, product.fulfillmentSupplier, eff.combo);
 
   let affiliateId: string | null = null;
   // affiliate_id do NorthScale Afiliados (contrato docs/integracoes/northscale-afiliados.md):

@@ -3764,8 +3764,10 @@ function IntegrationsPage({ filters }) {
           da integração, fila de não mapeados, ações de sync/backfill. */}
       <AffiliateMappingPanel/>
 
-      {/* Paggins: chave da API, segredo do webhook e sincronização (admin). */}
-      <PagginsIntegrationPanel onChanged={() => setRefreshKey((n) => n + 1)}/>
+      {/* Paggins: uma seção por loja — chave da API, segredo do webhook e sincronização (admin). */}
+      {PAGGINS_STORES_UI.map((s) => (
+        <PagginsIntegrationPanel key={s.slug} store={s} onChanged={() => setRefreshKey((n) => n + 1)}/>
+      ))}
 
       <div className="grid-3">
         {state.status === 'loading' && (
@@ -7004,7 +7006,16 @@ function LogicallIntegrationPanel({ sync, onChanged }) {
 // Paggins (Plataformas, só admin): chave da API (sincronização a cada 30 min),
 // segredo do webhook (vendas em tempo real com afiliado/taxas) e backfill.
 // Sem permissão de admin o GET falha e o painel não aparece.
-function PagginsIntegrationPanel({ onChanged }) {
+// Lojas da Paggins (espelha lib/connectors/paggins/stores.ts).
+const PAGGINS_STORES_UI = [
+  { slug: 'principal', title: 'Integração Paggins · loja principal (nutra)', apiKey: 'paggins.apiKey', secret: 'paggins.webhookSecret', query: '',
+    note: '' },
+  { slug: 'mindrenew', title: 'Integração Paggins · MindRenew (infoproduto)', apiKey: 'paggins.mindrenew.apiKey', secret: 'paggins.mindrenew.webhookSecret', query: '?store=mindrenew',
+    note: 'Tudo desta loja entra como família MindRenew, sem afiliado e sem custo de pote/frete (produto digital). ' },
+];
+
+function PagginsIntegrationPanel({ onChanged, store }) {
+  const S = store || PAGGINS_STORES_UI[0];
   const [status, setStatus] = useState(null);
   const [settings, setSettings] = useState(null);
   const [apiKey, setApiKey] = useState('');
@@ -7017,7 +7028,7 @@ function PagginsIntegrationPanel({ onChanged }) {
   async function reload() {
     try {
       const [st, se] = await Promise.all([
-        window.NSApi.adminPagginsStatus(),
+        window.NSApi.adminPagginsStatus(S.slug),
         window.NSApi.adminListIntegrationSettings(),
       ]);
       setStatus(st); setSettings(se);
@@ -7028,7 +7039,7 @@ function PagginsIntegrationPanel({ onChanged }) {
 
   const current = (key) => settings?.settings?.find((s) => s.key === key);
   const envLocked = (key) => Boolean(settings?.envOverrides?.[key]);
-  const webhookUrl = `${window.location.origin}/api/ingest/paggins`;
+  const webhookUrl = `${window.location.origin}/api/ingest/paggins${S.query}`;
 
   async function save(key, value, clearFn) {
     setBusy(key); setMsg(null);
@@ -7042,7 +7053,7 @@ function PagginsIntegrationPanel({ onChanged }) {
   async function runSync(withRange) {
     setBusy('sync'); setMsg(null);
     try {
-      const r = await window.NSApi.adminPagginsSync(withRange && range.start && range.end ? range : undefined);
+      const r = await window.NSApi.adminPagginsSync(withRange && range.start && range.end ? range : undefined, S.slug);
       setMsg({ ok: !r.errors, text: `sync ${String(r.from).slice(0, 10)}→${String(r.to).slice(0, 10)}: ${r.fetched} pedidos · ${r.created} novos · ${r.updated} atualizados · ${r.statusChanged} mudaram de status${r.skipped ? ` · ${r.skipped} ignorados` : ''}${r.errors ? ` · ${r.errors} com erro` : ''}` });
       await reload();
       onChanged && onChanged();
@@ -7085,7 +7096,7 @@ function PagginsIntegrationPanel({ onChanged }) {
     <div className="panel" style={{ marginBottom: 12 }}>
       <div className="panel-head">
         <div className="panel-title">
-          <span className="panel-eyebrow">Integração Paggins · Admin</span>
+          <span className="panel-eyebrow">{S.title} · Admin</span>
           <div className="panel-sub">{apiLine}{hookLine ? <><br/>{hookLine}</> : null}{status ? <><br/>{status.orders} linhas de pedido gravadas.</> : null}</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -7096,8 +7107,8 @@ function PagginsIntegrationPanel({ onChanged }) {
       </div>
 
       <div style={{ display: 'grid', gap: 10, padding: '4px 0' }}>
-        {secretRow('paggins.apiKey', 'Chave da API', apiKey, setApiKey, 'cole a chave sk_live_…')}
-        {secretRow('paggins.webhookSecret', 'Segredo do webhook', secret, setSecret, 'cole o whsec_… do painel da Paggins')}
+        {secretRow(S.apiKey, 'Chave da API', apiKey, setApiKey, 'cole a chave sk_live_… desta loja')}
+        {secretRow(S.secret, 'Segredo do webhook', secret, setSecret, 'cole o whsec_… do webhook desta loja')}
 
         <div style={row}>
           <span className="f-label">URL do webhook</span>
@@ -7116,7 +7127,7 @@ function PagginsIntegrationPanel({ onChanged }) {
 
         {msg && <div role="status" style={{ fontFamily: 'var(--f-mono)', fontSize: 11, color: msg.ok ? 'var(--success)' : 'var(--danger)' }}>{msg.text}</div>}
         <div style={{ fontFamily: 'var(--f-mono)', fontSize: 10, color: 'var(--fg5)', lineHeight: 1.6 }}>
-          Duas fontes. A API (chave) traz todo pedido e os estornos, mas sem afiliado, comissão, taxas nem e-mail — roda sozinha a
+          {S.note}Cada loja da Paggins tem a própria chave e o próprio webhook. Duas fontes. A API (chave) traz todo pedido e os estornos, mas sem afiliado, comissão, taxas nem e-mail — roda sozinha a
           cada 30 min (3 dias) e relê 90 dias uma vez por dia. O webhook traz a venda na hora e completa afiliado, comissão, taxas,
           e-mail e UTMs: no painel da Paggins, Configurações → Webhooks → URL acima, eventos order.*; copie o segredo whsec_… que
           aparece na criação e cole aqui. Pedido em real é convertido pra dólar pela cotação do BCE do dia da venda.

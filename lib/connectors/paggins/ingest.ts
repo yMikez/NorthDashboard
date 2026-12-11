@@ -26,6 +26,7 @@ import { firstPhone } from '../../shared/phone';
 import type {
   PagginsApiOrder, PagginsItem, PagginsOrderBase, PagginsWebhookOrder,
 } from './types';
+import type { PagginsStore } from './stores';
 
 export type PagginsSource = 'api' | 'webhook';
 
@@ -158,6 +159,8 @@ export interface PagginsParseOptions {
   event?: string | null;
   deliveryId?: string | null;
   eventAt?: Date | null;
+  /** Loja de origem (stores.ts). Sem loja = principal. */
+  store?: PagginsStore | null;
 }
 
 export interface PagginsParsed {
@@ -219,8 +222,10 @@ export function parsePagginsOrder(
   const cpaOrig = num(o.affiliateCommission) ?? 0;
   const taxOrig = num(o.taxAmount) ?? 0;
 
-  const affCode = str(o.affiliateCode);
-  const affId = str(o.affiliateId);
+  const store = opts.store ?? null;
+  // Loja interna (infoproduto): nunca tem afiliado, venha o que vier.
+  const affCode = store?.internal ? null : str(o.affiliateCode);
+  const affId = store?.internal ? null : str(o.affiliateId);
   const c = o.customer ?? {};
   const fullEmail = str((c as { email?: unknown }).email)?.toLowerCase() ?? null;
   const email = fullEmail && fullEmail.includes('@') && !fullEmail.includes('*') ? fullEmail : null;
@@ -245,7 +250,7 @@ export function parsePagginsOrder(
       externalId: isPrimary ? orderId : `${orderId}:${itemId ?? idx}`,
       parentExternalId: sessionId,
       previousTransactionId: null,
-      vendorAccount: null,
+      vendorAccount: store?.vendorAccount ?? null,
 
       productExternalId: str(item.productId) ?? str(o.productId) ?? (productName || 'unknown'),
       productName,
@@ -293,7 +298,11 @@ export function parsePagginsOrder(
 
       orderedAt,
       eventAt,
+      ...(store?.family ? { familyOverride: store.family } : {}),
+      ...(store?.digital ? { digital: true } : {}),
       rawMetadata: {
+        store: store?.slug ?? 'principal',
+        ...(store?.internal ? { internal: true } : {}),
         source: opts.source,
         event: opts.event ?? null,
         deliveryId: opts.deliveryId ?? null,

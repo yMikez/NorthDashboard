@@ -10,6 +10,7 @@ import { db } from '../db';
 import { logger } from '../logger';
 import { clearResponseCache } from '../cache/responseCache';
 import { getFilterOptions } from './filterOptions';
+import { PAGGINS_STORE_FAMILIES } from '../connectors/paggins/stores';
 import { VSL_STAGES, FE_BOTTLE_OPTIONS, isFrontStage, isVslStage, pageKeyFor, parsePitch, formatPitch, PAGE_KEY_RE, type VslStage } from '../vsl/catalog';
 import { parseVturbEmbed } from '../vsl/embed';
 import { buildAffiliateMemorySnippet, buildVslSnippet } from '../vsl/snippet';
@@ -334,7 +335,9 @@ export async function getVslState() {
     affiliateMemoryHours: AFFILIATE_MEMORY_HOURS,
     affiliateMemorySnippet: buildAffiliateMemorySnippet(),
     options: {
-      families: options.families.map((f) => f.id),
+      // + famílias de loja (MindRenew/infoproduto): a página pode ser criada
+      // antes da primeira venda chegar.
+      families: [...new Set([...options.families.map((f) => f.id), ...PAGGINS_STORE_FAMILIES])].sort((a, b) => a.localeCompare(b)),
       platforms: options.platforms.map((p) => ({ id: p.id, label: p.label })),
       stages: VSL_STAGES.map((s) => ({ id: s.id, label: s.label })),
       feBottles: FE_BOTTLE_OPTIONS,

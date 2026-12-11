@@ -112,3 +112,24 @@ outras plataformas. O que é da Paggins:
   - Ainda não confirmado com venda de verdade: que a Paggins repassa um parâmetro próprio (`nsv`)
     do link para o `conversionData`. A documentação dela diz que repassa "parâmetros custom do
     frontend". Se a compra confirmada ficar zerada com vendas acontecendo, é aqui.
+
+## Lojas (desde 2026-12-11)
+
+Cada loja da Paggins tem a própria chave da API e o próprio webhook; a chave só enxerga a loja
+dela. A lista fica em `lib/connectors/paggins/stores.ts`:
+
+| Loja | O que é | Webhook | Pedido no dash |
+| --- | --- | --- | --- |
+| `principal` | nutra (VigorRock e upsells) | `/api/ingest/paggins` | `vendorAccount` vazio, família pelo nome do produto |
+| `mindrenew` | **infoproduto**, 100% interno | `/api/ingest/paggins?store=mindrenew` | `vendorAccount = mindrenew`, família **MindRenew** em todo produto, sem afiliado, custo de pote/frete = 0 |
+
+- **Configuração:** em Plataformas, cada loja tem a sua seção (chave, segredo do webhook, URL e
+  backfill). As variáveis de ambiente são `PAGGINS_API_KEY` / `PAGGINS_WEBHOOK_SECRET`
+  (principal) e `PAGGINS_MINDRENEW_API_KEY` / `PAGGINS_MINDRENEW_WEBHOOK_SECRET`.
+- **Abas:** o infoproduto entra junto com o nutra em todas as abas, como a família MindRenew
+  (decisão do usuário); para separar, use o filtro de família. Na aba VSLs a família MindRenew já
+  aparece antes da primeira venda.
+- **Sincronização:** roda loja por loja; a falha de uma não para a outra. Cada rodada deixa um
+  IngestLog com `externalId = "<loja>:<de>..<até>"`.
+- **Nova loja:** acrescente a entrada em `stores.ts`, as duas chaves em `SETTING_KEYS` e a seção em
+  `PAGGINS_STORES_UI` (`all-pages.jsx`).
