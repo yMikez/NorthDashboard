@@ -63,6 +63,8 @@ export interface ChangeRow {
 export interface PageInfo {
   id: string;
   platform: string;
+  /** etapa (FE, UP01…) — o casamento visita → venda depende dela */
+  stage?: string;
   fallbackVslId: string | null;
 }
 
@@ -241,11 +243,25 @@ export interface PerformanceInput {
 /** Plataformas em que a visita casa com a venda (ver linkedRowsSql). */
 export const LINKABLE_PLATFORMS = new Set(['buygoods', 'jvzoo']);
 
+/**
+ * Dá pra casar visita e venda nesta página? BuyGoods sempre (sessid2). JVZoo
+ * só no upsell/downsell (afiliado + FE minutos antes); no FRONT a venda vem
+ * DEPOIS da visita e o mesmo afiliado manda centenas de visitas por hora —
+ * casar por afiliado + horário inventaria compra. Lá fica só a venda real.
+ */
+export function pageLinkable(platform: string, stage?: string | null): boolean {
+  if (!LINKABLE_PLATFORMS.has(platform)) return false;
+  return !(platform === 'jvzoo' && stage === 'FE');
+}
+
 const vk = (pageId: string, vslId: string | null) => `${pageId}|${vslId ?? ''}`;
 
 export function reducePerformance(input: PerformanceInput) {
   const pageById = new Map(input.pages.map((p) => [p.id, p]));
-  const linkablePage = (pageId: string) => LINKABLE_PLATFORMS.has(pageById.get(pageId)?.platform ?? '');
+  const linkablePage = (pageId: string) => {
+    const p = pageById.get(pageId);
+    return p ? pageLinkable(p.platform, p.stage) : false;
+  };
 
   const totals = emptyAcc(false);
   const byVsl = new Map<string, Acc & { pages: Set<string> }>();

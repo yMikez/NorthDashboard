@@ -1,6 +1,12 @@
 // Script servido em /api/vsl/p/<chave>.js — roda na página de upsell/downsell
-// (carregado com defer pelo snippet). ES5 de propósito: página de funil roda
-// em todo tipo de celular.
+// ou na página de vendas (etapa FE), carregado com defer pelo snippet. ES5 de
+// propósito: página de funil roda em todo tipo de celular.
+//
+// Página de vendas (C.fe): aceite = clique em comprar e NÃO existe recusa
+// (link "não, obrigado" de pop-up de saída não é recusa de oferta). O clique
+// no checkout da BuyGoods traz o sessid2 e o afiliado (aff_id@loja) — a
+// visita casa com a venda por ele, e a memória do afiliado pro upsell é
+// gravada aqui mesmo (dispensa o snippet de memória nessa página).
 //
 // O que ele faz, nesta ordem:
 //   1. acha o <vturb-smartplayer data-ns-vsl="<chave>"> do snippet;
@@ -51,6 +57,8 @@ export interface LoaderConfig {
   ar?: Record<string, LoaderVsl> | null;
   /** validade da memória do afiliado, em horas */
   am?: number;
+  /** página de vendas (etapa FE): sem recusa; afiliado/sessão do link de checkout */
+  fe?: boolean;
 }
 
 /** Hosts de checkout: clique num link pra eles = aceitou a oferta. */
@@ -58,7 +66,7 @@ export const CHECKOUT_HOSTS = [
   'jvzoo.com', 'jvz1.com', 'jvz2.com', 'jvz3.com', 'jvz4.com', 'jvz5.com', 'jvz6.com',
   'jvz7.com', 'jvz8.com', 'jvz9.com', 'jvz10.com', 'jvz11.com', 'jvz12.com', 'jvzseller.com',
   'buygoods.com', 'clickbank.net', 'digistore24.com', 'checkout-ds24.com',
-  'cartpanda.com', 'mycartpanda.com',
+  'cartpanda.com', 'mycartpanda.com', 'vupim.com', 'paggins.com',
 ];
 
 // Sem crase nem ${ aqui dentro (é String.raw). Sem barra invertida também:
@@ -122,12 +130,41 @@ const LOADER_SOURCE = String.raw`(function () {
     return null;
   }
 
+  // BuyGoods: aff_id@loja e sessid2 de um link de checkout (página de vendas).
+  function bgFromHref(h) {
+    try {
+      var u = new URL(h, location.href);
+      if (u.hostname.toLowerCase().indexOf('buygoods.com') < 0) return null;
+      var a = u.searchParams.get('aff_id'), c = (u.searchParams.get('account_id') || '').split(',')[0];
+      var s = u.searchParams.get('sessid2');
+      return { k: a && c && /^[0-9]{1,20}$/.test(a) && /^[0-9]{1,12}$/.test(c) ? a + '@' + c : null, s: s || null };
+    } catch (e) { return null; }
+  }
+  function remember(k) {
+    if (k) sset('localStorage', 'ns_aff', JSON.stringify({ p: 'buygoods', k: k, t: Date.now() }));
+  }
+  function bgFromPage() {
+    try {
+      var l = document.querySelectorAll('a[href*="buygoods.com"]');
+      for (var i = 0; i < l.length; i++) {
+        var r = bgFromHref(l[i].getAttribute('href') || '');
+        if (r && r.k) return r;
+      }
+    } catch (e) {}
+    return null;
+  }
+
   // Afiliado lido na página (não é dado pessoal): JVZoo pelo aid da URL;
-  // BuyGoods pela memória que a página de vendas gravou (aff_id@loja).
+  // BuyGoods pela memória que a página de vendas gravou (aff_id@loja) — na
+  // própria página de vendas, direto do link de checkout.
   function affiliate() {
     if (C.af === 'aid') {
       var v = param('aid');
       return v && /^[0-9]{1,20}$/.test(v) ? v : null;
+    }
+    if (C.af === 'mem' && C.fe) {
+      var fromPage = bgFromPage();
+      if (fromPage && fromPage.k) { remember(fromPage.k); return fromPage.k; }
     }
     if (C.af === 'mem') {
       try {
@@ -283,6 +320,11 @@ const LOADER_SOURCE = String.raw`(function () {
     return false;
   }
   function classify(n) {
+    var k = classifyRaw(n);
+    // Página de vendas não tem recusa de oferta.
+    return C.fe && k === 'decline' ? null : k;
+  }
+  function classifyRaw(n) {
     if (n.hasAttribute('data-ns-accept')) return 'accept';
     if (n.hasAttribute('data-ns-decline')) return 'decline';
     if (n.hasAttribute('data-jv-checkout')) return 'accept';
@@ -308,6 +350,14 @@ const LOADER_SOURCE = String.raw`(function () {
     var n = t && t.closest ? t.closest('a,button,[data-ns-accept],[data-ns-decline]') : null;
     if (!n) return;
     var kind = classify(n);
+    if (kind === 'accept' && C.fe) {
+      // Checkout da BuyGoods: sessão (casa a visita com a venda) e afiliado.
+      var bg = bgFromHref(n.getAttribute('href') || '');
+      if (bg) {
+        if (bg.s && !sk) sk = 'sessid2:' + bg.s;
+        if (bg.k) { remember(bg.k); if (!aff) aff = bg.k; }
+      }
+    }
     if (kind) send(kind, true);
   }, true);
 })();

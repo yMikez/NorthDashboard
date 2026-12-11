@@ -1,5 +1,6 @@
 /* global React, Icon, fmtInt, fmtCurrency, fmtDateShort, fmtDateTime, Paginated, ReadState, NSTimeSeries, SkelTableRows */
-/* Aba VSLs — a VSL de cada página de upsell/downsell vem do dash.
+/* Aba VSLs — a VSL de cada página do funil vem do dash: página de vendas
+   (etapa FE, desde 2026-12-09) e upsell/downsell.
    A equipe cola UMA vez o snippet gerado aqui no lugar do player do VTurb;
    depois disso, trocar VSL, ajustar o pitch, pré-visualizar e rodar teste A/B
    é tudo por esta aba. O snippet tem reserva: se o dash cair, a página toca a
@@ -290,6 +291,9 @@ function VslSnippet({ page, onCopied }) {
         <li>Cole o snippet no mesmo lugar.</li>
         <li>No <code>&lt;head&gt;</code>, apague o <code>&lt;link rel="preload"&gt;</code> do <code>player.js</code> (os <code>dns-prefetch</code> ficam).</li>
         <li>Deixe <code>window.VSL_REVEAL_DELAY</code> e o <code>vsl-reveal.js</code> como estão — o snippet precisa vir <strong>antes</strong> deles na página.</li>
+        {page.stage === 'FE' && (
+          <li>Página de vendas: o clique em comprar conta quando o botão é um link pro checkout (BuyGoods, JVZoo, ClickBank, Digistore24, Cartpanda, Vupim, Paggins). Botão que abre o checkout por JavaScript não conta sozinho — ponha <code>data-ns-accept</code> nele.</li>
+        )}
         <li>Suba a página e abra com tráfego de teste: aqui a página passa para <strong>No ar</strong>.</li>
       </ol>
     </div>
@@ -362,7 +366,8 @@ function VslOverview({ st, perf, perfLoading, perfErr, visiblePages, nowMs, onOp
   // confirmada = cobrança do upsell falhando ou travando na plataforma.
   for (const b of pagesPerf) {
     const p = visiblePages.find((x) => x.id === b.pageId);
-    if (!p || !b.linkable || b.linkableVisits < 5 || b.accepts < 4 || (b.sales || 0) >= b.accepts * 0.6) continue;
+    // Front: clicar em comprar leva ao formulário do checkout — clique sem compra é normal lá.
+    if (!p || p.stage === 'FE' || !b.linkable || b.linkableVisits < 5 || b.accepts < 4 || (b.sales || 0) >= b.accepts * 0.6) continue;
     attention.push({ key: `c${p.id}`, tone: 'var(--warning)', icon: 'alert-triangle', page: p,
       text: `${vslPageName(p)}: ${b.accepts} cliques em comprar e só ${b.sales || 0} compras confirmadas — no one-click o clique devia virar compra. Confira a cobrança do upsell na plataforma.` });
   }
@@ -514,7 +519,9 @@ function VslPagePerfTable({ st, perf, pages, onOpenPage }) {
               <thead><tr>
                 <th>Página</th><th>No ar</th><th className="num">Visitas</th><th className="num" title="Clicaram em comprar">Clique</th>
                 <th className="num" title="Compra confirmada: visita ligada à venda da etapa">Compra</th>
-                <th className="num">Sessões FE</th><th className="num">Vendas reais</th><th className="num">Take real</th>
+                <th className="num" title="Upsell/downsell: sessões com front da família. Front (FE): visitas rastreadas da página">Sessões FE</th>
+                <th className="num" title="Vendas da etapa — no front, as vendas FE da família nesta plataforma">Vendas reais</th>
+                <th className="num" title="Vendas reais ÷ sessões FE — no front, vendas FE ÷ visitas (conversão da página)">Take real</th>
               </tr></thead>
               <tbody>
                 {pageRows.map(({ p, b }) => {
@@ -526,9 +533,9 @@ function VslPagePerfTable({ st, perf, pages, onOpenPage }) {
                       <td className="num">{b ? fmtInt(b.visits) : '0'}</td>
                       <td className="num">{b ? vslPct(b.acceptRate) : '—'}</td>
                       <td className="num" title={b && b.linkable ? `${fmtInt(b.sales || 0)} de ${fmtInt(b.linkableVisits || 0)} visitas ligadas` : undefined}>{b && b.linkable ? vslPct(b.saleRate) : '—'}</td>
-                      <td className="num" title={b && b.real ? `Período todo: ${fmtInt(b.real.feSessions)}` : undefined}>{b && b.real && b.real.live ? fmtInt(b.real.live.feSessions) : '—'}</td>
+                      <td className="num" title={b && b.real ? `${p.stage === 'FE' ? 'Visitas da página · ' : ''}Período todo: ${fmtInt(b.real.feSessions)}` : undefined}>{b && b.real && b.real.live ? fmtInt(b.real.live.feSessions) : '—'}</td>
                       <td className="num" style={{ color: 'var(--money)' }} title={b && b.real ? `Período todo: ${fmtInt(b.real.sales)}` : undefined}>{b && b.real && b.real.live ? fmtInt(b.real.live.sales) : '—'}</td>
-                      <td className="num" title={b && b.real ? `Período todo: ${vslPct(b.real.takeRate)}` : undefined}>{b && b.real && b.real.live ? vslPct(b.real.live.takeRate) : '—'}</td>
+                      <td className="num" title={b && b.real ? `${p.stage === 'FE' ? 'Conversão (vendas FE ÷ visitas) · ' : ''}Período todo: ${vslPct(b.real.takeRate)}` : undefined}>{b && b.real && b.real.live ? vslPct(b.real.live.takeRate) : '—'}</td>
                     </tr>
                   );
                 })}
@@ -980,15 +987,19 @@ function VslAffiliateRules({ page, st, perf, busy, onAct, onToast }) {
       <div className="vsl-note" role="status" style={{ marginBottom: 10 }}>
         <Icon name="info" size={14}/>
         <div>
-          {isBg
-            ? <>Na BuyGoods o afiliado vem da <strong>página de vendas</strong> (o upsell não recebe na URL): cole a memória do afiliado abaixo nela. </>
-            : <>Na JVZoo o afiliado vem do <code>aid</code> da URL do upsell. </>}
+          {page.stage === 'FE'
+            ? (isBg
+              ? <>Na página de vendas da BuyGoods o afiliado vem do próprio link de checkout da página — e o snippet do dash já guarda a memória do afiliado pro upsell (não precisa do snippet de memória aqui). </>
+              : <>Na JVZoo o afiliado vem do <code>aid</code> da URL da página de vendas (quando o link do afiliado traz). </>)
+            : isBg
+              ? <>Na BuyGoods o afiliado vem da <strong>página de vendas</strong> (o upsell não recebe na URL): cole a memória do afiliado abaixo nela — ou o snippet do dash na própria página de vendas (etapa FE), que já faz isso. </>
+              : <>Na JVZoo o afiliado vem do <code>aid</code> da URL do upsell. </>}
           {cov.visits > 0
             ? <>Afiliado reconhecido em <strong>{vslPct(covPct, 0)}</strong> das {fmtInt(cov.visits)} visitas dos últimos 7 dias.</>
             : <>Ainda sem visitas nos últimos 7 dias para medir o reconhecimento.</>}
         </div>
       </div>
-      {isBg && (
+      {isBg && page.stage !== 'FE' && (
         <details className="vsl-details" open={cov.visits > 20 && covPct != null && covPct < 0.3}>
           <summary>Memória do afiliado — snippet da página de vendas</summary>
           <div style={{ marginTop: 8 }}>
@@ -1223,7 +1234,9 @@ function VslPageDrawer({ page, st, perf, focus, busy, nowMs, onClose, onAct, onT
           <div><span className="kpi-label">Visitas</span><strong className="num">{fmtInt(b.visits)}</strong></div>
           <div><span className="kpi-label">Pitch</span><strong className="num">{vslPct(b.pitchRate)}</strong></div>
           <div><span className="kpi-label">Aceite</span><strong className="num" style={{ color: 'var(--accent)' }}>{vslPct(b.acceptRate)}</strong></div>
-          <div><span className="kpi-label">Take real</span><strong className="num">{b.real ? vslPct(b.real.takeRate) : '—'}</strong></div>
+          <div title={page.stage === 'FE' ? 'Vendas FE da família nesta plataforma ÷ visitas rastreadas da página' : 'Vendas da etapa ÷ sessões com front'}>
+            <span className="kpi-label">{page.stage === 'FE' ? 'Conversão real' : 'Take real'}</span><strong className="num">{b.real ? vslPct(b.real.takeRate) : '—'}</strong>
+          </div>
         </div>
       )}
 
@@ -1247,8 +1260,10 @@ function VslPageDrawer({ page, st, perf, focus, busy, nowMs, onClose, onAct, onT
 
       <VslAffiliateRules page={page} st={st} perf={perf} busy={busy} onAct={onAct} onToast={onToast}/>
 
-      <VslSection title="Variante" hint="Para quando a mesma etapa tem mais de uma página (ex.: upsell de quem levou 6 potes × 2–3 potes). Mudar aqui não muda o snippet.">
-        <VslVariantFields variant={variant} setVariant={setVariant} bottles={bottles} setBottles={setBottles} options={st.options.feBottles || [1, 2, 3, 4, 5, 6]}
+      <VslSection title="Variante" hint={page.stage === 'FE'
+        ? 'Para quando o produto tem mais de uma página de vendas nesta plataforma. A venda real do front é a mesma pras duas (a plataforma não diz de qual página veio). Mudar aqui não muda o snippet.'
+        : 'Para quando a mesma etapa tem mais de uma página (ex.: upsell de quem levou 6 potes × 2–3 potes). Mudar aqui não muda o snippet.'}>
+        <VslVariantFields front={page.stage === 'FE'} variant={variant} setVariant={setVariant} bottles={bottles} setBottles={setBottles} options={st.options.feBottles || [1, 2, 3, 4, 5, 6]}
           error={variantClash ? (variant.trim() ? `Já existe a variante “${variant.trim()}” nesta etapa.` : 'Esta etapa já tem uma página sem variante.') : null}/>
         <div style={{ marginTop: 8 }}>
           <button className="btn btn-ghost" disabled={busy || !variantDirty || variantClash}
@@ -1327,8 +1342,17 @@ Os testes encerrados dela e os números dela saem da aba (o histórico de altera
   );
 }
 
-function VslVariantFields({ variant, setVariant, bottles, setBottles, options, error }) {
+function VslVariantFields({ variant, setVariant, bottles, setBottles, options, error, front }) {
   const toggle = (n) => setBottles(bottles.includes(n) ? bottles.filter((x) => x !== n) : [...bottles, n].sort((a, b) => a - b));
+  // Página de vendas vem antes da escolha de potes: sem filtro de potes.
+  if (front) {
+    return (
+      <VslField label="Variante (opcional)" error={error}
+        hint="Use quando o produto tem mais de uma página de vendas nesta plataforma — ex.: “VSL longa” e “VSL curta”. Vazio = página única.">
+        <input value={variant} onChange={(e) => setVariant(e.target.value)} maxLength={40} placeholder="Ex.: VSL curta" style={{ width: '100%' }}/>
+      </VslField>
+    );
+  }
   return (
     <>
       <VslField label="Variante (opcional)" error={error}
@@ -1407,7 +1431,7 @@ function VslNewPageDrawer({ st, busy, draft, onClose, onAct, onNewVsl, onOpenPag
           </div>
         </div>
       )}
-      <VslVariantFields variant={variant} setVariant={setVariant} bottles={bottles} setBottles={setBottles} options={st.options.feBottles || [1, 2, 3, 4, 5, 6]} error={family && platform ? variantError : null}/>
+      <VslVariantFields front={stage === 'FE'} variant={variant} setVariant={setVariant} bottles={bottles} setBottles={setBottles} options={st.options.feBottles || [1, 2, 3, 4, 5, 6]} error={family && platform ? variantError : null}/>
       <VslField label="VSL que está hoje na página"
         hint="Vira a VSL no ar e a reserva do snippet (o que toca se o dash não responder).">
         <VslVslSelect vsls={st.vsls} value={vslId} onChange={setVslId}/>

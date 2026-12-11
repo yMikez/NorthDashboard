@@ -5,6 +5,13 @@
 // funnelStep = xx + 1 (teto 4 — mesma regra do funil: compra além do slot 3
 // dobra no 3). Família da venda real = família do FE da sessão (mesma regra
 // da aba Funil); upsell órfão cai na própria família.
+//
+// FE (página de vendas, desde 2026-12-09): venda real = vendas FE aprovadas
+// da família na plataforma por dia; a base ("feSessions") são as VISITAS
+// rastreadas da página no dia — take real vira conversão da página. Supõe
+// que esta é a página de vendas do produto nessa plataforma (venda vinda de
+// outra página entra junto). Compra confirmada só na BuyGoods (sessid2 do
+// link de checkout clicado); JVZoo não casa no front (ver pageLinkable).
 
 import { Prisma } from '@prisma/client';
 // Fica no public de propósito (2026-10-27): sobre as views do painel oficial
@@ -13,7 +20,7 @@ import { Prisma } from '@prisma/client';
 // páginas e cliques do funil — o dado oficial não muda nada aqui.
 import { db } from '../db';
 import {
-  brtDay, reducePerformance, finishMetrics, LINKABLE_PLATFORMS,
+  brtDay, reducePerformance, finishMetrics, pageLinkable,
   type ChangeRow, type LinkedRow, type RealRow, type VisitAggRow,
 } from '../vsl/performanceCore';
 import { abStats, type AbResult } from '../vsl/stats';
@@ -49,8 +56,12 @@ function pageWhere(f: VslPerformanceFilters, alias = 'p'): Prisma.Sql {
   return Prisma.join(parts, ' AND ');
 }
 
-const STAGE_PT = (p: string) => Prisma.raw(`CASE WHEN "${p}".stage LIKE 'UP%' THEN 'UPSELL' ELSE 'DOWNSELL' END`);
-const STAGE_STEP = (p: string) => Prisma.raw(`LEAST(CAST(RIGHT("${p}".stage, 2) AS int) + 1, 4)`);
+const STAGE_PT = (p: string) => Prisma.raw(
+  `CASE WHEN "${p}".stage = 'FE' THEN 'FRONTEND' WHEN "${p}".stage LIKE 'UP%' THEN 'UPSELL' ELSE 'DOWNSELL' END`,
+);
+const STAGE_STEP = (p: string) => Prisma.raw(
+  `CASE WHEN "${p}".stage = 'FE' THEN 1 ELSE LEAST(CAST(RIGHT("${p}".stage, 2) AS int) + 1, 4) END`,
+);
 const ORDER_STEP = Prisma.raw(`LEAST(GREATEST(COALESCE(o."funnelStep", 2), 2), 4)`);
 const SESSION_KEY = Prisma.raw(
   `CASE WHEN pl.slug = 'buygoods' THEN COALESCE(o."funnelSessionId", o."parentExternalId", o."externalId") ELSE COALESCE(o."parentExternalId", o."externalId") END`,
@@ -104,7 +115,9 @@ export function visitSessionSql(where: Prisma.Sql, opts: { includeDiscarded?: bo
           SELECT COALESCE(o."funnelSessionId", o."parentExternalId", o."externalId")
           FROM "Order" o JOIN "Platform" pl ON pl.id = o."platformId" AND pl.slug = 'buygoods'
           WHERE o."externalId" = substring(v."sessionKey" from 7) LIMIT 1)
-        WHEN p.platform = 'jvzoo' THEN (
+        -- JVZoo só em upsell/downsell: no front a venda vem depois da visita e
+        -- afiliado + horário não identifica o comprador (pageLinkable).
+        WHEN p.platform = 'jvzoo' AND p.stage <> 'FE' THEN (
           SELECT COALESCE(o."parentExternalId", o."externalId")
           FROM "Order" o
           JOIN "Platform" pl ON pl.id = o."platformId" AND pl.slug = 'jvzoo'
@@ -121,14 +134,14 @@ export function visitSessionSql(where: Prisma.Sql, opts: { includeDiscarded?: bo
     WHERE ${opts.includeDiscarded ? Prisma.sql`TRUE` : Prisma.sql`v."discardedAt" IS NULL`} AND ${where}`;
 }
 
-/** Venda aprovada da etapa da página na sessão casada (lateral sobre `f`). */
+/** Venda aprovada da etapa da página na sessão casada (lateral sobre `f`). FE: o front da sessão. */
 const SESSION_SALE = Prisma.sql`
   SELECT SUM(o."grossAmountUsd")::float8 AS gross
   FROM "Order" o JOIN "Platform" pl ON pl.id = o."platformId" AND pl.slug = f.platform
   WHERE ${SESSION_KEY} = f.session
     AND o.status = 'APPROVED'
     AND o."productType"::text = f.pt
-    AND ${ORDER_STEP} = f.step
+    AND (f.pt = 'FRONTEND' OR ${ORDER_STEP} = f.step)
     AND o."orderedAt" >= f."firstAt" - interval '2 hours'
     AND o."orderedAt" <= f."firstAt" + interval '2 days'`;
 
@@ -222,7 +235,8 @@ export function realRowsSql(f: VslPerformanceFilters): Prisma.Sql {
       SELECT pl.slug AS platform, ${SESSION_KEY} AS sk, MIN(o."orderedAt") AS at,
              (ARRAY_AGG(pr.family ORDER BY o."orderedAt"))[1] AS family,
              (ARRAY_AGG(pr.bottles ORDER BY o."orderedAt"))[1] AS bottles,
-             (ARRAY_AGG(o."affiliateId" ORDER BY o."orderedAt"))[1] AS aff
+             (ARRAY_AGG(o."affiliateId" ORDER BY o."orderedAt"))[1] AS aff,
+             COALESCE(SUM(o."grossAmountUsd"), 0)::float8 AS gross
       FROM "Order" o
       JOIN "Platform" pl ON pl.id = o."platformId"
       JOIN "Product" pr ON pr.id = o."productId"
@@ -278,16 +292,43 @@ export function realRowsSql(f: VslPerformanceFilters): Prisma.Sql {
       SELECT pg.id AS page_id, ${DAY_SQL(Prisma.sql`fe.at`)} AS day, COUNT(*)::int AS fe,
              COUNT(*) FILTER (WHERE fe.at >= pg.installed_at)::int AS fe_live
       FROM fe JOIN pg ON pg.platform = fe.platform AND pg.family = fe.family
+             AND pg.pt <> 'FRONTEND'
              AND ${feBottlesMatch(Prisma.sql`fe.bottles`)}
       WHERE fe.at >= ${f.start}
         AND ${f.affiliateIds ? Prisma.sql`fe.aff = ANY(${f.affiliateIds})` : Prisma.sql`TRUE`}
+      GROUP BY 1, 2
+    ),
+    -- Front: vendas FE da família na plataforma (potes não separam página de
+    -- vendas) × visitas rastreadas da página no dia.
+    fe_sales AS (
+      SELECT pg.id AS page_id, ${DAY_SQL(Prisma.sql`fe.at`)} AS day,
+             COUNT(*)::int AS sales, COALESCE(SUM(fe.gross), 0)::float8 AS revenue,
+             COUNT(*) FILTER (WHERE fe.at >= pg.installed_at)::int AS sales_live,
+             COALESCE(SUM(fe.gross) FILTER (WHERE fe.at >= pg.installed_at), 0)::float8 AS revenue_live
+      FROM fe JOIN pg ON pg.pt = 'FRONTEND' AND pg.platform = fe.platform AND pg.family = fe.family
+      WHERE fe.at >= ${f.start}
+        AND ${f.affiliateIds ? Prisma.sql`fe.aff = ANY(${f.affiliateIds})` : Prisma.sql`TRUE`}
+      GROUP BY 1, 2
+    ),
+    fe_visits AS (
+      SELECT v."pageId" AS page_id, ${DAY_SQL(Prisma.sql`v."firstAt"`)} AS day, COUNT(*)::int AS visits
+      FROM "VslVisit" v JOIN "VslPage" p ON p.id = v."pageId"
+      WHERE p.stage = 'FE' AND v."discardedAt" IS NULL
+        AND v."firstAt" >= ${f.start} AND v."firstAt" <= ${f.end}
+        AND ${pageWhere(f)} AND ${visitAffWhere(f)}
       GROUP BY 1, 2
     )
     SELECT COALESCE(s.page_id, x.page_id) AS "pageId", COALESCE(s.day, x.day) AS day,
            COALESCE(x.fe, 0)::int AS fe, COALESCE(s.sales, 0)::int AS sales, COALESCE(s.revenue, 0)::float8 AS revenue,
            COALESCE(x.fe_live, 0)::int AS fe_live, COALESCE(s.sales_live, 0)::int AS sales_live,
            COALESCE(s.revenue_live, 0)::float8 AS revenue_live
-    FROM sales s FULL OUTER JOIN fes x ON x.page_id = s.page_id AND x.day = s.day`;
+    FROM sales s FULL OUTER JOIN fes x ON x.page_id = s.page_id AND x.day = s.day
+    UNION ALL
+    -- Visita só existe depois da instalação: "live" = o mesmo número.
+    SELECT COALESCE(s.page_id, x.page_id), COALESCE(s.day, x.day),
+           COALESCE(x.visits, 0)::int, COALESCE(s.sales, 0)::int, COALESCE(s.revenue, 0)::float8,
+           COALESCE(x.visits, 0)::int, COALESCE(s.sales_live, 0)::int, COALESCE(s.revenue_live, 0)::float8
+    FROM fe_sales s FULL OUTER JOIN fe_visits x ON x.page_id = s.page_id AND x.day = s.day`;
 }
 
 async function realRows(f: VslPerformanceFilters): Promise<RealRow[]> {
@@ -349,7 +390,7 @@ async function testResults(): Promise<TestResult[]> {
     sold.set(k, s);
   }
   return tests.map((t) => {
-    const linkable = LINKABLE_PLATFORMS.has(t.page.platform);
+    const linkable = pageLinkable(t.page.platform, t.page.stage);
     const ordered = [...t.arms].sort((a, b) => a.label.localeCompare(b.label));
     const armOut = ordered.map((a) => {
       const r = agg.get(armKey(t.id, a.id));
@@ -400,7 +441,7 @@ export async function getVslPerformance(f: VslPerformanceFilters) {
     visitRows(f),
     linkedRows(Prisma.sql`v."firstAt" >= ${f.start} AND v."firstAt" <= ${f.end} AND ${pageWhere(f)} AND ${visitAffWhere(f)}`),
     realRows(f),
-    db.vslPage.findMany({ select: { id: true, platform: true, fallbackVslId: true, installedAt: true } }),
+    db.vslPage.findMany({ select: { id: true, platform: true, stage: true, fallbackVslId: true, installedAt: true } }),
     db.vslChange.findMany({ where: { pageId: { not: null } }, select: { pageId: true, kind: true, toVslId: true, ruleId: true, createdAt: true } }),
     testResults(),
     db.$queryRaw<RawAffRow[]>(affiliateRowsSql(f)),
@@ -425,7 +466,7 @@ export async function getVslPerformance(f: VslPerformanceFilters) {
   const reduced = reducePerformance({
     visits, linked, real,
     changes: changes as ChangeRow[],
-    pages: pages.map((p) => ({ id: p.id, platform: p.platform, fallbackVslId: p.fallbackVslId })),
+    pages: pages.map((p) => ({ id: p.id, platform: p.platform, stage: p.stage, fallbackVslId: p.fallbackVslId })),
     installDayByPage,
   });
   return {

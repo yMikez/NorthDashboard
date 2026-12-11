@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exclusiveVslForDay, reducePerformance, type ChangeRow, type VisitAggRow } from './performanceCore';
+import { exclusiveVslForDay, pageLinkable, reducePerformance, type ChangeRow, type VisitAggRow } from './performanceCore';
 
 const at = (iso: string) => new Date(iso);
 // Dia BRT 2026-10-05 = 05/10 03:00Z até 06/10 03:00Z.
@@ -115,5 +115,24 @@ describe('redução do desempenho', () => {
       ['2026-10-04', 'v1', 140],
       ['2026-10-06', 'v2', 50],
     ]);
+  });
+});
+
+describe('casamento visita → venda por etapa', () => {
+  it('BuyGoods casa em toda etapa; JVZoo só no upsell/downsell; demais nunca', () => {
+    expect(pageLinkable('buygoods', 'FE')).toBe(true);
+    expect(pageLinkable('buygoods', 'UP01')).toBe(true);
+    expect(pageLinkable('jvzoo', 'UP01')).toBe(true);
+    expect(pageLinkable('jvzoo', 'FE')).toBe(false);
+    expect(pageLinkable('clickbank', 'FE')).toBe(false);
+  });
+  it('página de front da JVZoo não marca compra confirmada', () => {
+    const visit: VisitAggRow = { pageId: 'pfe', vslId: 'v1', testId: null, armId: null, day: '2026-10-05', visits: 10, plays: 5, pitch: 3, accepts: 2, acceptsAfterPitch: 2, declines: 0, watchSum: 100 };
+    const r = reducePerformance({
+      visits: [visit], linked: [], real: [], changes: [],
+      pages: [{ id: 'pfe', platform: 'jvzoo', stage: 'FE', fallbackVslId: null }],
+      installDayByPage: new Map(),
+    });
+    expect(r.byPage[0]).toMatchObject({ pageId: 'pfe', linkable: false, sales: null, acceptRate: 0.2 });
   });
 });

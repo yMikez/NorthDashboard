@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatPitch, PAGE_KEY_RE, pageKeyFor, parsePitch } from './catalog';
+import { formatPitch, isFrontStage, isVslStage, PAGE_KEY_RE, pageKeyFor, parsePitch, VSL_STAGES } from './catalog';
 import { aspectLabel, parseVturbEmbed } from './embed';
 import { buildVslSnippet } from './snippet';
 
@@ -90,5 +90,19 @@ describe('snippet', () => {
     const comment = snippet.slice(0, snippet.indexOf('-->') + 3);
     expect(comment).not.toContain('<b>');
     expect((snippet.match(/-->/g) || []).length).toBe(1);
+  });
+});
+
+describe('etapa FE (página de vendas)', () => {
+  it('é uma etapa válida, a primeira da lista, com chave própria', () => {
+    expect(isVslStage('FE')).toBe(true);
+    expect(VSL_STAGES[0]).toMatchObject({ id: 'FE', label: 'Front', productType: 'FRONTEND' });
+    expect(isFrontStage('FE')).toBe(true);
+    expect(isFrontStage('UP01')).toBe(false);
+    expect(pageKeyFor('GlycoEden', 'FE', 'buygoods')).toBe('glycoeden-fe-buygoods');
+    expect(pageKeyFor('GlycoEden', 'FE', 'jvzoo', 'VSL curta')).toBe('glycoeden-fe-jvzoo-vslcurta');
+    expect(PAGE_KEY_RE.test('glycoeden-fe-buygoods')).toBe(true);
+    expect(PAGE_KEY_RE.test('glycoeden-fe-jvzoo-vslcurta')).toBe(true);
+    expect(PAGE_KEY_RE.test('glycoeden-fe01-jvzoo')).toBe(false);
   });
 });

@@ -72,10 +72,13 @@ function matchCompound(el: El, comp: string): boolean {
     if (part[0] === '#' && el.id !== part.slice(1)) return false;
     if (part[0] === '.' && !el.classList.contains(part.slice(1))) return false;
     if (part[0] === '[') {
-      const a = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(part);
+      const a = /^\[([\w-]+)(?:(\*?)="([^"]*)")?\]$/.exec(part);
       if (!a) return false;
       if (!el.hasAttribute(a[1])) return false;
-      if (a[2] != null && el.getAttribute(a[1]) !== a[2]) return false;
+      if (a[3] != null) {
+        const v = el.getAttribute(a[1]) || '';
+        if (a[2] ? !v.includes(a[3]) : v !== a[3]) return false;
+      }
     }
   }
   return true;
@@ -505,5 +508,57 @@ describe('memória do afiliado (página de vendas da BuyGoods)', () => {
     p.click(1);
     p.runTimers();
     expect(p.storage.has('ns_aff')).toBe(false);
+  });
+});
+
+describe('script da página de vendas (etapa FE)', () => {
+  const fe = (over: Partial<LoaderConfig> = {}) => base({ fe: true, af: 'mem', am: 6, ...over });
+  const BG_LINK = 'https://www.buygoods.com/secure/checkout.html?account_id=13457&product_codename=GE6&aff_id=62&subid=x';
+
+  it('clique em comprar conta; "não, obrigado" e link de recusa NÃO viram recusa', () => {
+    const pg = page();
+    pg.run(buildLoaderScript(fe()));
+    pg.click(pg.noThanks);
+    pg.click(pg.decline);
+    pg.click(pg.accept);
+    expect(pg.beacons.map((b) => b.e)).toEqual(['view', 'accept']);
+  });
+
+  it('BuyGoods: afiliado lido do link de checkout da própria página e memória gravada pro upsell', () => {
+    const pg = page();
+    pg.link(BG_LINK, 'Buy 6 bottles');
+    pg.run(buildLoaderScript(fe()));
+    expect(pg.beacons[0]).toMatchObject({ e: 'view', af: '62@13457' });
+    const mem = JSON.parse(pg.storage.get('ns_aff')!);
+    expect(mem).toMatchObject({ p: 'buygoods', k: '62@13457' });
+  });
+
+  it('BuyGoods: o sessid2 do link clicado casa a visita com a venda', () => {
+    const pg = page();
+    const buy = pg.link(`${BG_LINK}&sessid2=s2xyz`, 'Buy now');
+    pg.run(buildLoaderScript(fe()));
+    expect(pg.beacons[0].sk).toBeNull();
+    pg.click(buy);
+    expect(pg.beacons.at(-1)).toMatchObject({ e: 'accept', sk: 'sessid2:s2xyz', af: '62@13457' });
+  });
+
+  it('checkout da Paggins e da Vupim conta como clique em comprar', () => {
+    const pg = page();
+    const paggins = pg.link('https://www.paggins.com/checkout/a2277549?aff=PARTNER01', 'Comprar');
+    pg.run(buildLoaderScript(fe({ af: null })));
+    pg.click(paggins);
+    expect(pg.beacons.map((b) => b.e)).toEqual(['view', 'accept']);
+    const pg2 = page();
+    const vupim = pg2.link('https://vupim.com/c/abc123', 'Comprar');
+    pg2.run(buildLoaderScript(fe({ af: null })));
+    pg2.click(vupim);
+    expect(pg2.beacons.map((b) => b.e)).toEqual(['view', 'accept']);
+  });
+
+  it('upsell continua com recusa (a regra nova vale só pro front)', () => {
+    const pg = page();
+    pg.run(buildLoaderScript(base()));
+    pg.click(pg.decline);
+    expect(pg.beacons.map((b) => b.e)).toEqual(['view', 'decline']);
   });
 });

@@ -10,7 +10,7 @@ import { db } from '../db';
 import { logger } from '../logger';
 import { clearResponseCache } from '../cache/responseCache';
 import { getFilterOptions } from './filterOptions';
-import { VSL_STAGES, FE_BOTTLE_OPTIONS, isVslStage, pageKeyFor, parsePitch, formatPitch, PAGE_KEY_RE, type VslStage } from '../vsl/catalog';
+import { VSL_STAGES, FE_BOTTLE_OPTIONS, isFrontStage, isVslStage, pageKeyFor, parsePitch, formatPitch, PAGE_KEY_RE, type VslStage } from '../vsl/catalog';
 import { parseVturbEmbed } from '../vsl/embed';
 import { buildAffiliateMemorySnippet, buildVslSnippet } from '../vsl/snippet';
 import { AFFILIATE_KEY_RE, AFFILIATE_MEMORY_HOURS, affRuleHash, affiliateKeyReadable, affiliateSourceFor } from '../vsl/affiliate';
@@ -97,6 +97,7 @@ async function buildIndex(): Promise<PageIndex> {
         ar: rulesFor(p.key, p.platform, p.affRules, vslById),
         am: AFFILIATE_MEMORY_HOURS,
         e: endpoint,
+        ...(isFrontStage(p.stage) ? { fe: true } : {}),
       },
     });
   }
@@ -636,11 +637,12 @@ export async function vslAction(body: Record<string, unknown>, actor: VslActor):
       case 'create_page': {
         const family = text(body.family, 'Família', 80)!;
         const platform = text(body.platform, 'Plataforma', 40)!;
-        if (!isVslStage(body.stage)) throw new VslActionError('Escolha a etapa (UP01…DOWN03).');
+        if (!isVslStage(body.stage)) throw new VslActionError('Escolha a etapa (FE, UP01…DOWN03).');
         const stage = body.stage as VslStage;
         const v = await vslOrThrow(tx, body.vslId);
         const variant = text(body.variant, 'Variante', 40, false) ?? '';
-        const feBottles = bottlesOf(body.feBottles);
+        // Página de vendas vem ANTES da escolha de potes: filtro de potes não se aplica.
+        const feBottles = isFrontStage(stage) ? [] : bottlesOf(body.feBottles);
         const exists = await tx.vslPage.findUnique({ where: { family_stage_platform_variant: { family, stage, platform, variant } } });
         if (exists) {
           throw new VslActionError(variant
@@ -716,13 +718,13 @@ export async function vslAction(body: Record<string, unknown>, actor: VslActor):
         // Rótulo e potes do FE mudam; a chave (snippet) fica a da criação.
         const p = await pageOrThrow(tx, body.pageId);
         const variant = text(body.variant, 'Variante', 40, false) ?? '';
-        const feBottles = bottlesOf(body.feBottles);
+        const feBottles = isFrontStage(p.stage) ? [] : bottlesOf(body.feBottles);
         if (variant !== p.variant) {
           const clash = await tx.vslPage.findUnique({ where: { family_stage_platform_variant: { family: p.family, stage: p.stage, platform: p.platform, variant } } });
           if (clash) throw new VslActionError(variant ? `Já existe a variante "${variant}" nesta etapa.` : 'Esta etapa já tem uma página sem variante.');
         }
         await tx.vslPage.update({ where: { id: p.id }, data: { variant, feBottles } });
-        const potes = feBottles.length ? `front com ${feBottles.join('/')} pote${feBottles.length === 1 && feBottles[0] === 1 ? '' : 's'}` : 'qualquer front';
+        const potes = isFrontStage(p.stage) ? 'página de vendas' : feBottles.length ? `front com ${feBottles.join('/')} pote${feBottles.length === 1 && feBottles[0] === 1 ? '' : 's'}` : 'qualquer front';
         await log(tx, actor, { kind: 'page_variant', pageId: p.id, pageKey: p.key, detail: `${pageLabel(p)} → variante "${variant || 'sem nome'}", ${potes}.` });
         return { id: p.id, message: 'Variante salva. O snippet não muda.' };
       }
